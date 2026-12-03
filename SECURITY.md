@@ -225,7 +225,10 @@ So nobody has to find it out the hard way:
   leaves tokens with the installation - encrypted like the keys (`APP_SECRET_KEY`), never returned by the API, the
   access token sent to the connection's own host only. Every address of the sign-in the installation calls (the software's metadata,
   the authorization server's) passes the rules of a connected software's address: HTTPS, no internal address unless
-  listed, no redirect followed. The server's sign-in page, which only the browser opens, must be a web address
+  listed, no redirect followed. A sign-in server must announce PKCE with S256 - except the hosts in
+  `APP_OAUTH_PKCE_UNANNOUNCED_HOSTS` (default `login.microsoftonline.com`, Microsoft Entra ID, which supports it
+  without announcing it); the installation sends the S256 challenge to every server, but a listed server that ignored
+  it would leave the sign-in without that protection - the operator lists only servers known to support it. The server's sign-in page, which only the browser opens, must be a web address
   (`https://`, plain HTTP only to a listed host) - anything else, such as a `javascript:` address, starts no sign-in. A tenant admin can make the installation register itself as a client at a server the
   admin names (dynamic registration) - no secret of the installation is involved, and a secret the server hands out
   stays with that connection's grant.

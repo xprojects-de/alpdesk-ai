@@ -6,6 +6,19 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
+## [2.0.1] - unreleased
+
+### Added
+
+- `APP_OAUTH_PKCE_UNANNOUNCED_HOSTS` (optional): the sign-in servers that support PKCE with S256 without announcing
+  it, default `login.microsoftonline.com`. An installation whose software signs in through another such server - Entra
+  in a national cloud - lists it there; nothing to do for everyone else. The compose files pass it on.
+
+### Fixed
+
+- Connected software that signs in through Microsoft Entra ID can be signed in to: Entra does not announce PKCE in its
+  description although it supports it, and such a server was refused ("does not support PKCE with S256").
+
 ## [2.0.0] - 2026-11-25
 
 A major version, and a new name: **Alpdesk AI is now Zirmo** - a product of Alpdesk. Only the name changes: the

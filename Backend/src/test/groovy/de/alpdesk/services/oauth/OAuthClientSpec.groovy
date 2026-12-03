@@ -1,5 +1,6 @@
 package de.alpdesk.services.oauth
 
+import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod
 import de.alpdesk.entities.oauth.ClientIdSource
 import de.alpdesk.entities.oauth.GrantStatus
 import de.alpdesk.entities.oauth.OAuthGrant
@@ -131,8 +132,45 @@ class OAuthClientSpec extends Specification {
         "oauth.metadataUnreadable" | { FakeAuthorizationServer s -> s.announcedIssuer = "http://127.0.0.1:1/other" }
         "oauth.noAuthorizationCode" | { FakeAuthorizationServer s -> s.grantTypes = ["client_credentials"] }
         "oauth.pkceUnsupported"    | { FakeAuthorizationServer s -> s.challengeMethods = ["plain"] }
+        "oauth.pkceUnsupported"    | { FakeAuthorizationServer s -> s.withoutFields = ["code_challenge_methods_supported"] }
         "oauth.metadataUnreadable" | { FakeAuthorizationServer s -> s.withoutFields = ["authorization_endpoint"] }
         "oauth.metadataUnreadable" | { FakeAuthorizationServer s -> s.withoutFields = ["token_endpoint"] }
+    }
+
+    def "PKCE with S256 counts as supported when announced - and for Microsoft Entra ID, which announces nothing"() {
+        expect: "the installation's default names Entra's host alone"
+        metadata.supportsS256(announced, issuer) == supported
+
+        where:
+        announced                                             | issuer                                               | supported
+        [CodeChallengeMethod.S256]                            | "https://sign-in.example.com"                        | true
+        [CodeChallengeMethod.PLAIN, CodeChallengeMethod.S256] | "https://sign-in.example.com"                        | true
+        [CodeChallengeMethod.PLAIN]                           | "https://sign-in.example.com"                        | false
+        null                                                  | "https://sign-in.example.com"                        | false
+        null                                                  | "https://login.microsoftonline.com/1f2e3d4c/v2.0"    | true
+        null                                                  | "https://LOGIN.microsoftonline.com/1f2e3d4c/v2.0"    | true
+        [CodeChallengeMethod.PLAIN]                           | "https://login.microsoftonline.com/1f2e3d4c/v2.0"    | false
+        []                                                    | "https://login.microsoftonline.com/1f2e3d4c/v2.0"    | false
+        null                                                  | "https://login.microsoftonline.us/1f2e3d4c/v2.0"     | false
+        null                                                  | "https://login.microsoftonline.com.example.com/v2.0" | false
+        null                                                  | "https://example.com/login.microsoftonline.com"      | false
+    }
+
+    def "the hosts that support PKCE without announcing it are the installation's setting - it replaces the default"() {
+        given:
+        def configured = new OAuthMetadata(null, setting)
+
+        expect:
+        configured.supportsS256(null, issuer) == supported
+        configured.supportsS256([CodeChallengeMethod.PLAIN], issuer) == false
+
+        where:
+        setting                                                | issuer                                            | supported
+        "login.microsoftonline.us"                             | "https://login.microsoftonline.us/1f2e3d4c/v2.0"  | true
+        "login.microsoftonline.us"                             | "https://login.microsoftonline.com/1f2e3d4c/v2.0" | false
+        " Login.Microsoftonline.com , sign-in.example.com ,, " | "https://sign-in.example.com/realms/musterfirma"  | true
+        " Login.Microsoftonline.com , sign-in.example.com ,, " | "https://login.microsoftonline.com/1f2e3d4c/v2.0" | true
+        ""                                                     | "https://login.microsoftonline.com/1f2e3d4c/v2.0" | false
     }
 
     def "an issuer that is no address is unreadable like a server without metadata - nothing is fetched"() {

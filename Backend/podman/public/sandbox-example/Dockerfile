@@ -6,7 +6,7 @@
 #
 # The example's program is invented: simtest, the checker of the Musterfirma's test scripts (simtest.py) - and pytest,
 # with which its Python test scripts run. Replace both with yours.
-ARG BASE=ghcr.io/xprojects-de/alpdesk-ai-sandbox:2.0.0
+ARG BASE=ghcr.io/xprojects-de/alpdesk-ai-sandbox:2.0.1
 FROM ${BASE}
 USER 0
 # Programs from Ubuntu's packages, Python libraries next to ours: into /opt/extras/python, made known to the code's
