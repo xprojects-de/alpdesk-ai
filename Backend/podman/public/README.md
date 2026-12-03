@@ -395,6 +395,10 @@ for one, its key.
   approved for it only later - the playground tells which answer. The log names Bedrock's error code when a call
   fails: `AccessDeniedException` - the model is not enabled or the
   policy does not allow it; `UnrecognizedClientException` - the key is wrong.
+- **Gemini 3 behind a gateway** that speaks the OpenAI API (provider "OpenAI-compatible"): switch "Can use tools"
+  off in the catalog entry. Gemini 3 sends a thought signature with every tool call and refuses the next round
+  unless it comes back, which the OpenAI API has no field for - an answer fails with "failed - please try again" as
+  soon as the model uses a tool. With the provider "Gemini" (Google's own API) tools work.
 - **GPT in an EU region through Azure OpenAI**: provider "OpenAI-compatible", address
   `https://<resource>.openai.azure.com/openai/v1`, the resource's key, the deployment's name as model id. Create the
   deployment as type "Data Zone EU" - "Global" may process anywhere. Not tested by us yet - tell us if it works.
