@@ -12,7 +12,7 @@ model), `scenarios.py` (a real model), a spec the skill starts, or the smoke tes
 **A new feature gets its line here in the same change** - with the step or check that runs it, or as *specs only*
 so the gap is seen.
 
-290 features: 245 run end to end, 36 specs only, 9 not run.
+291 features: 245 run end to end, 37 specs only, 9 not run.
 
 ## Sign-in & sessions
 
@@ -75,6 +75,7 @@ so the gap is seen.
 | MOD-10 | Web search catalog entry (kind "Websuche", provider Tavily, priced per 1,000 searches) | both | setup: `setup.py full` makes the entry; used by C16 |
 | MOD-11 | Reranker catalog entry (kind "Reranker", provider TEI, own server address) | both | **not run** - needs a TEI reranker server - about a second per candidate on a CPU, not in the stack |
 | MOD-12 | Embedding model in use cannot be deleted, only deactivated (tenants using it keep it) | both | walk A7 |
+| MOD-13 | "API-Version" on an OpenAI-compatible model: sent as `?api-version=...` with every call (Azure OpenAI's deployment addresses) | both | **specs only** - no step yet |
 | GKEY-01 | Global provider keys per provider (set, replace, delete; only `keyHint` shown), incl. Tavily | both | walk A8 |
 | GKEY-02 | Key choice per call: tenant's own key first, else the global one if allowed, else 409 "No API key" | both | walk C2 |
 | USE-01 | Admin usage page per month and tenant: the billed (GLOBAL) part, tokens, cache tokens, amounts, web searches as calls | both | walk A12 |

@@ -109,7 +109,8 @@ class ImageModelSpec extends Specification {
 
     private static AiModel model(AiProvider provider) {
         new AiModel(1L, provider, ModelKind.IMAGE, "image-model", "Bild", null, BigDecimal.ONE, BigDecimal.ONE, true,
-                false, false, false, false, true, false, true, null, null, null, null, null, null, null, null, null, null, null, null, Instant.now(),
+                false, false, false, false, true, false, true, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, Instant.now(),
                 Instant.now())
     }
 }

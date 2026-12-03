@@ -132,6 +132,16 @@ Ollama with Qwen or Devstral, Mistral - next to the three big providers.
     Backend/podman/public/README.md "Own model servers"), never a switch that skips the check (decided 11 October
     2026).
   - An address with user info, a query or a fragment is refused - credentials would show in the catalog and the logs.
+  - **The one query parameter is the API version** (`api_version`, V22; decided 3 December 2026): Azure OpenAI's
+    addresses of the form `.../openai/deployments/<deployment>` - all a company's gateway may offer - answer 404
+    without `?api-version=...`. A field of its own at an `OPENAI_COMPATIBLE` entry (chat and embedding; 400
+    `model.apiVersionOnlyCompatible` elsewhere), not a query in the address: the address rule above stays, and the
+    value is letters, digits, dots, hyphens and underscores only, 40 at most (`model.apiVersionInvalid`), so no further parameter
+    comes in with it. Sent through langchain4j's `customQueryParams` with every chat, stream and embedding call; null
+    sends none. The dialog sends every field, so an update without it removes it. **An entry with an API version is
+    Azure OpenAI** - only Azure asks for one -, so its output limit goes out as `max_completion_tokens`: Azure's
+    newer models refuse `max_tokens` (400 "Unsupported parameter"). Every other server keeps `max_tokens`. An old
+    Azure API version that does not know the field yet is not served on purpose - no case.
     One with an empty part in its path (`//`) too: such a path can name another host than the one checked.
   - **The key stays with its host**: an address with another scheme, host or port drops the stored key unless a new
     one comes with it - a typo or a taken-over admin account cannot quietly send a company's key elsewhere.

@@ -75,6 +75,13 @@ public record AiModel(
         @Nullable
         Integer contextLength,
 
+        /**
+         * OPENAI_COMPATIBLE: the API version sent with every call ("?api-version=...") - Azure OpenAI's addresses of the
+         * form .../openai/deployments/&lt;deployment&gt; want one; null: none.
+         */
+        @Nullable
+        String apiVersion,
+
         /** Chat models: the most tokens one answer may take, reasoning included; null = app.ai.max-output-tokens. */
         @Nullable
         Integer maxOutputTokens,

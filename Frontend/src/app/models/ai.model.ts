@@ -88,6 +88,8 @@ export interface AiModel {
     keyHint: string | null;
     /** OLLAMA chat models: the context length; null = the default (32768). */
     contextLength: number | null;
+    /** OPENAI_COMPATIBLE: the API version its server wants with every call ("?api-version=..."); null = none. */
+    apiVersion: string | null;
     /** Chat models: the most tokens one answer may take, reasoning included; null = the installation's default. */
     maxOutputTokens: number | null;
     /** A request whose prompt (cached tokens included) is longer pays the tier prices; null = one price. */
@@ -125,6 +127,8 @@ export interface AiModelRequest {
     apiKey?: string;
     removeApiKey?: boolean;
     contextLength?: number;
+    /** OPENAI_COMPATIBLE only; left out = none. */
+    apiVersion?: string;
     /** Chat models only; left out = the installation's default. */
     maxOutputTokens?: number;
     /** Left out: one price; with it both tier prices. */

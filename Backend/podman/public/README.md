@@ -402,6 +402,11 @@ for one, its key.
 - **GPT in an EU region through Azure OpenAI**: provider "OpenAI-compatible", address
   `https://<resource>.openai.azure.com/openai/v1`, the resource's key, the deployment's name as model id. Create the
   deployment as type "Data Zone EU" - "Global" may process anywhere. Not tested by us yet - tell us if it works.
+  Where only the older form of address is offered (often behind a company's gateway; "does not know the model" with
+  the address above): address `https://<host>/openai/deployments/<deployment>` - up to, not including,
+  `/chat/completions` - and the field "API version" ("API-Version") of the catalog entry, e.g. `2025-04-01-preview`;
+  it is sent as `?api-version=...` with every call. Switch "Takes a temperature (creativity)" off for a GPT-5 or newer model -
+  they refuse one.
 
 - **HTTPS only.** The server's key and the company's documents go there. Plain HTTP only to the hosts in
   `APP_AI_PLAIN_HTTP_HOSTS` - a server in the same pod or the internal network.

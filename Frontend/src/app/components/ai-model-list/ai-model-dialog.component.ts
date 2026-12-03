@@ -28,6 +28,7 @@ import {
     MIN_OUTPUT_TOKENS,
     MAX_OUTPUT_TOKENS,
     providerForKind,
+    takesApiVersion,
     takesContextLength,
 } from "../../utils/ai-model.util";
 import {notBlank} from "../../utils/validators.util";
@@ -171,6 +172,21 @@ import {TranslocoPipe} from "@jsverse/transloco";
                         <mat-checkbox formControlName="removeApiKey">{{
                             "models.dialog.removeApiKey" | transloco
                         }}</mat-checkbox>
+                    }
+                    @if (takesApiVersion()) {
+                        <mat-form-field appearance="outline">
+                            <mat-label>{{ "models.dialog.apiVersion" | transloco }}</mat-label>
+                            <input
+                                matInput
+                                formControlName="apiVersion"
+                                maxlength="40"
+                                placeholder="2025-04-01-preview"
+                            />
+                            <mat-hint>{{ "models.dialog.apiVersionHint" | transloco }}</mat-hint>
+                        </mat-form-field>
+                        @if (form.hasError("apiVersionInvalid")) {
+                            <div class="form-error">{{ "models.dialog.apiVersionInvalid" | transloco }}</div>
+                        }
                     }
                     @if (takesContextLength()) {
                         <mat-form-field appearance="outline">
@@ -447,6 +463,7 @@ export class AiModelDialogComponent {
             apiKey: this.fb.nonNullable.control(""),
             removeApiKey: this.fb.nonNullable.control(false),
             contextLength: this.fb.control<number | null>(this.model?.contextLength ?? null),
+            apiVersion: this.fb.nonNullable.control(this.model?.apiVersion ?? ""),
             maxOutputTokens: this.fb.control<number | null>(this.model?.maxOutputTokens ?? null),
             tierThreshold: this.fb.control<number | null>(this.model?.tierThreshold ?? null),
             tierInputPrice: this.fb.control<number | null>(this.model?.tierInputPrice ?? null, Validators.min(0)),
@@ -522,6 +539,10 @@ export class AiModelDialogComponent {
 
     ownServer(): boolean {
         return hasOwnServer(this.form.controls.provider.value);
+    }
+
+    takesApiVersion(): boolean {
+        return takesApiVersion(this.form.getRawValue());
     }
 
     takesContextLength(): boolean {

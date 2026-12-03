@@ -10,6 +10,11 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Added
 
+- "API version" at a model on an OpenAI-compatible server (optional): sent with every call as `?api-version=...`. It
+  connects Azure OpenAI - also behind a company's gateway - where only addresses of the form
+  `.../openai/deployments/<deployment>` are offered; such a model failed with "does not know the model" before. A
+  model with an API version gets its output limit the way Azure's newer models want it. Empty for every other server,
+  which is asked as before.
 - `APP_OAUTH_PKCE_UNANNOUNCED_HOSTS` (optional): the sign-in servers that support PKCE with S256 without announcing
   it, default `login.microsoftonline.com`. An installation whose software signs in through another such server - Entra
   in a national cloud - lists it there; nothing to do for everyone else. The compose files pass it on.
