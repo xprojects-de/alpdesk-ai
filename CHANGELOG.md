@@ -29,6 +29,11 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - Connected software that signs in through Microsoft Entra ID can be signed in to: Entra does not announce PKCE in its
   description although it supports it, and such a server was refused ("does not support PKCE with S256").
 
+### Security
+
+- The sandbox images come with Pillow 13.0.0, which fixes a number of vulnerabilities in reading and writing images
+  (several rated critical). An installation with code execution takes them with the new sandbox image.
+
 ## [2.0.0] - 2026-11-25
 
 A major version, and a new name: **Alpdesk AI is now Zirmo** - a product of Alpdesk. Only the name changes: the
