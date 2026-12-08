@@ -19,6 +19,11 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   it, default `login.microsoftonline.com`. An installation whose software signs in through another such server - Entra
   in a national cloud - lists it there; nothing to do for everyone else. The compose files pass it on.
 
+### Changed
+
+- Libraries updated: Micronaut 5.2.9, the AWS library 2.60.1, Angular 22.3.2 and the PDF library 1.2.4 - a PDF the
+  assistant creates now understands more CSS (`calc()`, gradients).
+
 ### Fixed
 
 - Connected software that signs in through Microsoft Entra ID can be signed in to: Entra does not announce PKCE in its
