@@ -17,7 +17,8 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   which is asked as before.
 - `APP_OAUTH_PKCE_UNANNOUNCED_HOSTS` (optional): the sign-in servers that support PKCE with S256 without announcing
   it, default `login.microsoftonline.com`. An installation whose software signs in through another such server - Entra
-  in a national cloud - lists it there; nothing to do for everyone else. The compose files pass it on.
+  in a national cloud - lists it there; nothing to do for everyone else. The compose files pass it on; set empty, no
+  server is taken without announcing it.
 
 ### Changed
 
@@ -32,8 +33,8 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - Connected software that signs in through Microsoft Entra ID can be signed in to: Entra does not announce PKCE in its
   description although it supports it, and such a server was refused ("does not support PKCE with S256").
 - A mailbox as a file store: a mail whose text names an unknown character set or encoding no longer fails every run
-  of a knowledge source or a task over that mailbox. Its text is left out of `mail.txt` with a note, its attachments
-  and every other mail are read as before.
+  of a knowledge source or a task over that mailbox. Its HTML text is taken instead where it has one; else the text
+  is left out of `mail.txt` with a note. Its attachments and every other mail are read as before.
 - A SharePoint or OneDrive folder with more than 50 000 entries is refused like one of any other file store, instead
   of being read to its end.
 - Sign-in through a WAM proxy with IDM groups: a user group whose WAM group is removed starts without members, also
@@ -50,6 +51,7 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   the fix with the new sandbox image; the app itself is unchanged.
 - The sandbox images come with Pillow 13.0.0, which fixes a number of vulnerabilities in reading and writing images
   (several rated critical). An installation with code execution takes them with the new sandbox image.
+- Micronaut 5.2.9 brings the framework's security fixes since 5.2.6, among them HEAD requests checked like GET.
 
 ## [2.0.0] - 2026-11-25
 
@@ -255,8 +257,7 @@ Nothing in `.env` or `/api/v1` needs a hand; the new settings have defaults.
   document's id holds only within the software that gave it - for a chat asking several tenants' MCP servers.
 - **Documents are read with Apache Tika 4.2** (before 3.3): the same file types are read, but the text a document gives
   may differ slightly (Markdown is still read as written, headings and paragraphs kept). Documents already in the
-  knowledge stay as they are - "Embed again" reads them anew. Libraries updated besides: Micronaut 5.2.8, Angular 22.3,
-  langchain4j 1.24 (the AI providers' clients), the AWS SDK 2.59 (S3, Amazon Bedrock).
+  knowledge stay as they are - "Embed again" reads them anew. Libraries updated besides: Micronaut 5.2.6, Angular 22.2.
 
 ### Fixed
 
@@ -410,9 +411,9 @@ Nothing in `.env` or `/api/v1` needs a hand; the new settings have defaults.
   row it failed on - like every other database error.
 - The privacy notes now say that a scheduled task's last successful run stays beyond the 14 days (the next run
   reads on from it), until a later run takes its place or a tenant admin deletes it.
-- **Micronaut 5.2.8** brings the framework's security fixes (access rules checked against the path as routed, also
-  below a context path; upload limits; server-sent events; HEAD requests checked like GET). Behind a sub-path, a
-  request outside it now answers 401 instead of 404 - nothing is served there, as before.
+- **Micronaut 5.2.6** brings the framework's security fixes (access rules checked against the path as routed, also
+  below a context path; upload limits; server-sent events). Behind a sub-path, a request outside it now answers 401
+  instead of 404 - nothing is served there, as before.
 
 ## [1.9.0] - 2026-11-02
 

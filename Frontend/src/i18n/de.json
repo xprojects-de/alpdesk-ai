@@ -2198,7 +2198,7 @@
       "apiKeyOptional": "Optional - nur wenn der Server einen verlangt",
       "removeApiKey": "Gespeicherten Key entfernen",
       "apiVersion": "API-Version",
-      "apiVersionHint": "Nur für einen Server, der sie bei jedem Aufruf verlangt, etwa Azure OpenAI unter .../openai/deployments/<deployment>. Sonst leer lassen.",
+      "apiVersionHint": "Nur für einen Server, der sie bei jedem Aufruf verlangt, etwa Azure OpenAI unter .../openai/deployments/<deployment> - dort 2024-10-21 oder neuer. Sonst leer lassen.",
       "apiVersionInvalid": "Die API-Version besteht aus Buchstaben, Ziffern, Punkten, Bindestrichen und Unterstrichen, höchstens 40 Zeichen.",
       "contextLength": "Kontextlänge",
       "contextLengthHint": "Leer = 32768. Was nicht hineinpasst, schneidet Ollama ohne Meldung ab.",

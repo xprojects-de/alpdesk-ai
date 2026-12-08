@@ -704,7 +704,6 @@ public class AiModels {
         return model.baseUrl();
     }
 
-    /** Ollama itself asks for no key; one in front of it (a reverse proxy) takes it as a bearer token. */
     /** Azure OpenAI's addresses of the form .../openai/deployments/... answer 404 without it. */
     private static Map<String, String> apiVersion(AiModel model) {
         return model.apiVersion() == null ? Map.of() : Map.of("api-version", model.apiVersion());
@@ -723,6 +722,7 @@ public class AiModels {
         return model.apiVersion() == null ? null : sent.maxTokens();
     }
 
+    /** Ollama itself asks for no key; one in front of it (a reverse proxy) takes it as a bearer token. */
     private static Map<String, String> bearer(@Nullable String apiKey) {
         return apiKey == null ? Map.of() : Map.of("Authorization", "Bearer " + apiKey);
     }

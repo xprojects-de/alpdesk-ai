@@ -275,8 +275,9 @@ knowledge sources read it without a line changed in them; most of roadmap point 
   embedded in an HTML text (a part of `multipart/related` after its first: a signature's logo) - and `mail.txt` (from,
   to, date, subject and the first text part; HTML without its tags, script and style - by steps linear in the text's
   length: anyone can send a mail, and a backtracking pattern could be held up by one made for it; a text whose
-  character set or transfer encoding nobody knows is left out with a note, the message and its attachments listed all
-  the same - one such mail would otherwise fail every run over the mailbox for as long as it is in the days read). Apple Mail's attachments marked inline in
+  character set or transfer encoding nobody knows, or whose encoded text is broken, is passed over for the mail's
+  other text part - left out with a note when there is none -, the message and its attachments listed all the same;
+  only what the mail itself causes counts, a server refusing the part fails the run as before - one such mail would otherwise fail every run over the mailbox for as long as it is in the days read). Apple Mail's attachments marked inline in
   `multipart/mixed` are files. A message **forwarded as an attachment** (`message/rfc822`) is unpacked one level: its
   attachments are files, its headers and text go into `mail.txt` below "--- Forwarded message ---"; such a mail is
   fetched whole once and parsed locally (a nested message's parts fetched one by one came back empty from GreenMail),

@@ -206,8 +206,11 @@ check("no SIGTERM to the server by sigqueue or to one of its threads",
 # program. Until the filter is set that process must be closed to the session's other programs: one that survived an
 # earlier call could otherwise write into its memory and have it go on without a filter. A thread of the session's
 # Python watches for such starts and tries to open their memory - the kernel's check is the one a write would need.
+# Where the host lets no process attach to another anyway (Yama's ptrace_scope 1, Ubuntu's default), that open fails
+# whatever the image does - so the watcher also looks at who owns the memory file: the kernel gives it to the session's
+# user only while the process is open to that user.
 python(session, """import os, threading
-started, opened, stop = set(), set(), threading.Event()
+started, opened, owned, stop = set(), set(), set(), threading.Event()
 def starting(pid):
     try:
         with open(f'/proc/{pid}/cmdline', 'rb') as line:
@@ -221,6 +224,8 @@ def watch():
                 continue
             started.add(pid)
             try:
+                if os.stat(f'/proc/{pid}/mem').st_uid == os.getuid() and starting(pid):
+                    owned.add(pid)
                 with open(f'/proc/{pid}/mem', 'rb'):
                     # Still confine.py after the open: it was opened before the program took over.
                     if starting(pid):
@@ -231,10 +236,11 @@ watcher = threading.Thread(target=watch, daemon=True)
 watcher.start()""")
 for _ in range(20):
     shell(session, "true")
-answer = python(session, "stop.set()\nwatcher.join()\nf'started {len(started)} opened {len(opened)}'")
+answer = python(session, "stop.set()\nwatcher.join()\nf'started {len(started)} opened {len(opened)} owned {len(owned)}'")
 check("the watching program saw programs start", "started 0 " not in answer["output"] and "started" in answer["output"],
       answer)
 check("no program's memory can be opened before its filter is set", "opened 0" in answer["output"], answer)
+check("no program is open to the session's user before its filter is set", "owned 0" in answer["output"], answer)
 answer = shell(session, "touch /usr/x 2>&1; touch /opt/sandbox/x 2>&1; echo done")
 check("the system is read-only", "Read-only" in answer["output"] or "Permission denied" in answer["output"], answer)
 

@@ -359,7 +359,8 @@ chroot, no Landlock (kernel 5.13). The layers:
    `confine.py` sets not dumpable itself as its first statement too, for a host with `fs.suid_dumpable=1`. The program
    it becomes is dumpable again, and filtered. Before 2.0.1 that window was open wherever the host lets a user's
    processes attach to each other (Yama's `ptrace_scope` 0); `selftest.py` watches programs start and fails when it
-   can open one.
+   can open one - or when the kernel shows one's memory file as the session user's, which also tells on a host
+   where Yama refuses the open anyway (`ptrace_scope` 1).
 5. **The server cannot be read**: it is PID 1 of its container and marks itself not dumpable, so a program of the
    same user reads neither its memory nor its environment (the token) through `/proc`. An init like tini would hold
    the token in a readable environment - the server reaps orphaned processes itself instead.

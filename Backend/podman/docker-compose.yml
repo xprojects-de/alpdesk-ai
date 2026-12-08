@@ -50,7 +50,7 @@ services:
       # (public/README.md "Own model servers") and JVM options.
       APP_AI_PLAIN_HTTP_HOSTS: "${APP_AI_PLAIN_HTTP_HOSTS:-}"
       APP_FILE_STORE_INTERNAL_HOSTS: "${APP_FILE_STORE_INTERNAL_HOSTS:-}"
-      APP_OAUTH_PKCE_UNANNOUNCED_HOSTS: "${APP_OAUTH_PKCE_UNANNOUNCED_HOSTS:-login.microsoftonline.com}"
+      APP_OAUTH_PKCE_UNANNOUNCED_HOSTS: "${APP_OAUTH_PKCE_UNANNOUNCED_HOSTS-login.microsoftonline.com}"
       USE_SYSTEM_CA_CERTS: "${USE_SYSTEM_CA_CERTS:-}"
       JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:-}"
       # Optional: the sub-path behind a reverse proxy, e.g. /alpdesk-ai (public/README.md "Behind a reverse proxy under a

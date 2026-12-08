@@ -217,6 +217,27 @@ class MailboxStoreSpec extends Specification {
         "an unknown transfer encoding" | "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: x-bogus"
     }
 
+    def "a mail whose plain text cannot be read gives its HTML text instead"() {
+        given:
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        deliver(mailbox, alternativeMail("Content-Type: text/plain; charset=x-bogus"), daysAgo(1))
+        def store = checked(admin, imapStore(mailbox))
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def message = session.list("/")[0].name()
+        def files = session.list("/" + message)
+        def text = new String(session.readWhole("/" + message + "/mail.txt", files.find { it.name() == "mail.txt" }.size(), 1_000_000), "UTF-8")
+        session.close()
+
+        then:
+        text.contains("Subject: Zwei Fassungen")
+        text.contains("Die Lieferung kommt am Montag.")
+        !text.contains("(the text could not be read)")
+    }
+
     def "the password goes out only over a connection the server proved itself on"() {
         given: "the same account on a server with a self-signed certificate"
         def mailbox = account()
@@ -401,6 +422,15 @@ class MailboxStoreSpec extends Specification {
                       "--grenze", "Content-Type: text/plain; charset=UTF-8",
                       "Content-Disposition: attachment; filename=\"beleg.txt\"", "", "date: 2026-03-20", "--grenze--",
                       ""].join("\r\n")
+        new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes("UTF-8")))
+    }
+
+    /** A mail in two versions as its sender wrote it: a plain text with these headers, and the same as HTML. */
+    private static MimeMessage alternativeMail(String plainHeaders) {
+        String raw = ["From: irgendwer@example.com", "To: belege@example.com", "Subject: Zwei Fassungen",
+                      "MIME-Version: 1.0", "Content-Type: multipart/alternative; boundary=\"grenze\"", "", "--grenze",
+                      plainHeaders, "", "Der Text", "--grenze", "Content-Type: text/html; charset=UTF-8", "",
+                      "<p>Die Lieferung kommt am Montag.</p>", "--grenze--", ""].join("\r\n")
         new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes("UTF-8")))
     }
 
