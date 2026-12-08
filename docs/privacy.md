@@ -103,13 +103,15 @@ Every model call sends data to the provider of the model in use:
   subject, the text) are read like files - by a task's `read_documents` step (to the models as above) or by a knowledge
   source, which embeds them into the company knowledge or an area. A message older than the store's days drops out of
   the listing, and a knowledge source then deletes its documents: the days are how long mails stay in the knowledge.
-  The mailbox itself is never changed.
+  The mailbox itself is never changed. Checking the store signs in and shows whoever checks the date and
+  number of its newest messages (50 at most) - no sender, subject or text.
 - **"Draft with AI"** sends the tenant admin's description, the names of the tenant's file stores (with their folders
   and the names of up to 20 of the newest files in each folder) and chat models, and - when a task is changed - its
   current text to the tenant's chat model; no file's content. The draft is not stored. The client software with a key
   the task is assigned to, and an MCP client with an MCP key the task is assigned to, get a run's findings with their
   evidence lines, the answers it hands on (the last answers of the prompt steps it mails) and the rows its extract
-  steps took out of documents - not the other lines read, not the documents' text.
+  steps took out of documents - not the other lines read, not the documents' text. Of a run that failed they get
+  its error message too, which may name what could not be reached or read: a file store's file, a connected software.
 - **An image asked for in the chat** sends the instruction the chat model wrote and the conversation's images it names
   to the tenant's image model (Google Gemini for now); the image it creates is stored as a file of the conversation.
 - **A web search in the chat** (only where the admin assigned the web search to the tenant and a tenant admin turned
@@ -149,7 +151,8 @@ Every model call sends data to the provider of the model in use:
 Besides the model calls, **the daily report** (when the operator set a mail server and recipients) goes by e-mail to
 the operator's addresses over the configured mail server, every morning: the active tenants' names with counts (users,
 documents, questions, the users who asked), database sizes and usage amounts, and the warnings and errors of the log of
-the last 24 hours. No document names, no questions or answers, no names of people other than what a log line holds -
+the last 24 hours - and what needs the operator: among it the name of a connected software whose sign-in has to be
+repeated, with its tenant's name. No document names, no questions or answers, no names of people other than what a log line holds -
 a file store's file that could not be read is named by its path.
 
 Which providers a tenant's data may reach is decided by the admin (models assigned per tenant) - audio never goes to a
@@ -175,8 +178,10 @@ every request up to 30 days. The provider stays a US company, so the US CLOUD Ac
 
 - **To an A2A agent a tenant connected** (the tool, or a tenant answering every question through its agent): the
   question, the files sent with it and those uploaded to the conversation since its last question (within 8 MB), the
-  company's name, the asking user's username, its groups and the directory's groups, its language, the skills chosen;
-  a scheduled task's `call_agent` sends the extracted rows with their source, an assistant prompt step its question. The
+  company's name, the asking user's username, its groups and the directory's groups, its language, the skills chosen - where a key
+  asked instead of a user, the name of that API key or MCP key;
+  a scheduled task's `call_agent` sends the extracted rows with their source, the task's name and the run's id, an
+  assistant prompt step its question. The
   agent's answers and files are stored as the conversation's messages and files (a task's as its run), with the agent's
   context id and a waiting task's id.
 - **To an A2A client asking the tenant's assistant at `/a2a`** with an MCP key: the answer, its sources and files - as
