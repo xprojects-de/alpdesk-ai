@@ -23,9 +23,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 - Libraries updated: Micronaut 5.2.9, the AWS library 2.60.1, Angular 22.3.2 and the PDF library 1.2.4 - a PDF the
   assistant creates now understands more CSS (`calc()`, gradients).
-- The sandbox images come with pandas 3.1.2 (before: 3.0.6) and updated server libraries. Code the assistant writes may
-  behave slightly differently, as pandas' release notes describe - for example, a CSV file of 5 MB or more is read with
-  several threads.
+- The sandbox images come with pandas 3.1.2 (before: 3.0.6) and updated server libraries, the video image also with
+  ONNX Runtime 1.32.0 and OpenCV 5.1.0. Code the assistant writes may behave slightly differently, as pandas' release
+  notes describe - for example, a CSV file of 5 MB or more is read with several threads.
 
 ### Fixed
 
