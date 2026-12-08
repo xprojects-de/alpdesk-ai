@@ -401,7 +401,7 @@ for one, its key.
   soon as the model uses a tool. With the provider "Gemini" (Google's own API) tools work.
 - **GPT in an EU region through Azure OpenAI**: provider "OpenAI-compatible", address
   `https://<resource>.openai.azure.com/openai/v1`, the resource's key, the deployment's name as model id. Create the
-  deployment as type "Data Zone EU" - "Global" may process anywhere. Not tested by us yet - tell us if it works.
+  deployment as type "Data Zone EU" - "Global" may process anywhere.
   Where only the older form of address is offered (often behind a company's gateway; "does not know the model" with
   the address above): address `https://<host>/openai/deployments/<deployment>` - up to, not including,
   `/chat/completions` - and the field "API version" ("API-Version") of the catalog entry, e.g. `2025-04-01-preview`;
