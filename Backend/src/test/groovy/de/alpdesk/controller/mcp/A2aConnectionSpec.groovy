@@ -266,6 +266,27 @@ class A2aConnectionSpec extends Specification {
         thrown(de.alpdesk.services.a2a.A2aHttpClient.KeyLeak)
     }
 
+    def "no request leaves for an address that is not allowed - #variant"() {
+        given: "a literal address of an internal network: nothing is resolved, nothing could answer"
+        def adapter = new de.alpdesk.services.a2a.A2aHttpClient(java.net.http.HttpClient.newHttpClient(), addresses,
+                "Fakeagent", connectionUrl ?: agent.url(), null, timeout)
+
+        when:
+        adapter.createPost().url("https://10.11.12.13/a2a").body("{}").post()
+
+        then: "refused with the connection's name, never the address"
+        def e = thrown(de.alpdesk.services.common.ServiceException)
+        e.status == HttpStatus.BAD_GATEWAY
+        e.code == "mcpServer.internalNetwork"
+        e.message.contains("Fakeagent")
+        !e.message.contains("10.11.12.13")
+
+        where:
+        variant                                             | connectionUrl
+        "the connection's own address, internal by now"     | "https://10.11.12.13"
+        "a card without a key naming an internal address"   | null
+    }
+
     def "an agent's redirect is never followed - the key cannot be sent on to another host"() {
         given: "an agent answering every request with a redirect to another server"
         def elsewhere = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)

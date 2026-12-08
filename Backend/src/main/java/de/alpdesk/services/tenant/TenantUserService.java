@@ -323,16 +323,22 @@ public class TenantUserService {
      * request by security.ActiveTenantUserRule); without it a username proves no person - the admin may give the same
      * name to two people in two tenants -, so only a user of the same person counts ({@link #switchableAccounts}, 404
      * for any other, as for none) and its password is asked like at a login (400 without one or with a wrong one: a
-     * 401 would log the person out of the account it is in). No transaction around the password check, as at
+     * 401 would log the person out of the account it is in). idmGroups: the IDM groups the proxy sent with this
+     * request - kept on the user switched to before it is decided whether a group lets it in, as at the sign-in: that
+     * user has made no request since the IDM changed. No transaction around the password check, as at
      * {@link #authenticate}.
      */
-    public TenantUser switchTenant(Long tenantId, Long userId, Long targetTenantId, @Nullable String password) {
+    public TenantUser switchTenant(Long tenantId, Long userId, Long targetTenantId, @Nullable String password,
+                                   List<String> idmGroups) {
         TenantUser current = repository.findByIdAndTenantId(userId, tenantId)
                 .orElseThrow(() -> ServiceException.notFound("user.notFound", "User not found"));
-        TenantUser target = targetTenantId == null ? null : repository
+        Optional<TenantUser> named = targetTenantId == null ? Optional.empty() : repository
                 .findByTenantIdAndUsernameIgnoreCase(targetTenantId, current.username())
-                .filter(user -> wam.enabled() || samePerson(current, user))
-                .filter(this::mayLogIn).orElse(null);
+                .filter(user -> wam.enabled() || samePerson(current, user));
+        if (wam.checksGroups() && named.isPresent()) {
+            groups.recordWamGroups(named.get().id(), idmGroups);
+        }
+        TenantUser target = named.filter(this::mayLogIn).orElse(null);
         if (target == null) {
             throw ServiceException.notFound("account.switchTenantNotFound", "You have no user in this tenant");
         }

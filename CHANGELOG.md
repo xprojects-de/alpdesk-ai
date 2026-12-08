@@ -36,6 +36,10 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   and every other mail are read as before.
 - A SharePoint or OneDrive folder with more than 50 000 entries is refused like one of any other file store, instead
   of being read to its end.
+- Sign-in through a WAM proxy with IDM groups: a user group whose WAM group is removed starts without members, also
+  where it still held assigned members from before 2.0.0 - they would have got its knowledge areas and rights unseen.
+  And the switch to another tenant no longer hands out a session for a tenant whose IDM group the person has left
+  (it was refused with the next request and signed the person out); the tenant is answered as not found.
 
 ### Security
 

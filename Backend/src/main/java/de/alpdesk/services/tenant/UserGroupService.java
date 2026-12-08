@@ -105,8 +105,9 @@ public class UserGroupService {
     }
 
     /**
-     * Left-out WAM group, members, areas and levels stay as they are - an empty WAM group removes it: a rename must never drop
-     * the IDM check unasked. Empty for another tenant's or an unknown group; else as {@link #create}.
+     * Left-out WAM group, members, areas and levels stay as they are - an empty WAM group removes it: a rename must
+     * never drop the IDM check unasked. A group whose WAM group is removed starts with the members of the request, or
+     * none. Empty for another tenant's or an unknown group; else as {@link #create}.
      */
     @Transactional
     public Optional<UserGroupResponse> update(Long tenantId, Long groupId, UserGroupRequest request,
@@ -123,10 +124,12 @@ public class UserGroupService {
                 requireAvailableName(tenantId, request.name(), groupId), wamGroup,
                 request.webSearch() == null ? existing.get().webSearch() : request.webSearch(),
                 existing.get().createdAt()));
-        if (wamGroup != null) {
-            // The IDM gives the members now - assigned ones from before must not linger behind it.
+        if (wamGroup != null || existing.get().wamGroup() != null) {
+            // The IDM gives the members now, or gave them until now - assigned ones from before must not linger
+            // behind it, nor come to count when the WAM group goes: nobody saw them in the group.
             groups.removeMembers(groupId);
-        } else if (request.userIds() != null) {
+        }
+        if (wamGroup == null && request.userIds() != null) {
             replaceMembers(tenantId, groupId, request.userIds());
         }
         if (request.areaIds() != null) {
