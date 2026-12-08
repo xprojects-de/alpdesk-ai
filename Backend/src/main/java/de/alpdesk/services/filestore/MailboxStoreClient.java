@@ -20,6 +20,7 @@ import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeUtility;
 import jakarta.mail.search.ComparisonTerm;
 import jakarta.mail.search.ReceivedDateTerm;
+import org.eclipse.angus.mail.util.DecodingException;
 
 import javax.net.ssl.SSLException;
 import java.io.IOException;
@@ -55,6 +56,8 @@ import java.util.regex.Pattern;
 public class MailboxStoreClient {
 
     static final String MAIL_TEXT = "mail.txt";
+    /** In mail.txt where a mail's text would be, when it could not be decoded. */
+    private static final String UNREADABLE_TEXT = "(the text could not be read)";
     private static final int CONNECT_TIMEOUT = 15_000;
     private static final int READ_TIMEOUT = 60_000;
     /** The names a check shows. */
@@ -285,6 +288,7 @@ public class MailboxStoreClient {
             MailText text = new MailText();
             describe(message, text.text);
             collect(message, files, text, received, false, 0);
+            text.noteUnreadable();
             byte[] mailText = text.text.toString().strip().concat("\n").getBytes(StandardCharsets.UTF_8);
             files.put(MAIL_TEXT, new Attachment(null, mailText, mailText.length, received));
             currentUid = uid;
@@ -308,10 +312,12 @@ public class MailboxStoreClient {
                 return;
             }
             if (part.isMimeType("message/rfc822") && depth == 0 && part.getContent() instanceof Message forwarded) {
+                text.noteUnreadable();
                 text.text.append("\n\n--- Forwarded message ---\n");
                 describe(forwarded, text.text);
                 text.bodyFound = false;
                 collect(forwarded, files, text, received, false, depth + 1);
+                text.noteUnreadable();
                 return;
             }
             String name = fileName(part);
@@ -321,13 +327,42 @@ public class MailboxStoreClient {
                 }
                 return;
             }
-            if (!text.bodyFound && part.isMimeType("text/plain")) {
-                text.text.append('\n').append(String.valueOf(part.getContent()).strip()).append('\n');
-                text.bodyFound = true;
-            } else if (!text.bodyFound && part.isMimeType("text/html")) {
-                text.text.append('\n').append(withoutTags(String.valueOf(part.getContent()))).append('\n');
-                text.bodyFound = true;
+            boolean html = part.isMimeType("text/html");
+            if (text.bodyFound || !html && !part.isMimeType("text/plain")) {
+                return;
             }
+            String body = textOf(part);
+            if (body == null) {
+                // the mail's other text part, if it has one, may still be readable
+                text.unreadable = true;
+                return;
+            }
+            text.text.append('\n').append(html ? withoutTags(body) : body.strip()).append('\n');
+            text.bodyFound = true;
+        }
+
+        /**
+         * A text part's text - null when it cannot be decoded. Anyone can send a mail naming a character set or a
+         * transfer encoding nobody knows, or one whose encoded text is broken: its text is left out, the message and
+         * its attachments are listed all the same - one such mail would otherwise fail every run over the mailbox
+         * until it is older than the days read. Only what the mail itself causes: a server that refuses the part or a
+         * connection lost fails the run as before, so the text is read the next time.
+         */
+        private static @Nullable String textOf(Part part) throws MessagingException, IOException {
+            try {
+                return String.valueOf(part.getContent());
+            } catch (MessagingException | IOException e) {
+                if (!undecodable(e)) {
+                    throw e;
+                }
+                return null;
+            }
+        }
+
+        /** The library names an unknown transfer encoding in the message alone - it has no type of its own. */
+        private static boolean undecodable(Exception e) {
+            return e instanceof UnsupportedEncodingException || e instanceof DecodingException
+                    || e.getMessage() != null && e.getMessage().startsWith("Unknown encoding");
         }
 
         /** Whether the mail carries a message forwarded as an attachment - told by its structure alone. */
@@ -347,6 +382,16 @@ public class MailboxStoreClient {
         private static final class MailText {
             final StringBuilder text = new StringBuilder();
             boolean bodyFound;
+            /** A text part of the message at hand could not be decoded - noted if none of its parts gave a text. */
+            boolean unreadable;
+
+            /** Where the text of the message at hand would be: the note, if it had a text and none could be read. */
+            void noteUnreadable() {
+                if (unreadable && !bodyFound) {
+                    text.append('\n').append(UNREADABLE_TEXT).append('\n');
+                }
+                unreadable = false;
+            }
         }
 
         private static void describe(Message message, StringBuilder text) throws MessagingException {

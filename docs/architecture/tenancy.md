@@ -121,7 +121,9 @@ tenants is a new token.
   answer as a login - for the user of the same username in that tenant, who must be allowed to log in (404
   `account.switchTenantNotFound` otherwise). The account's `tenants` carry the tenants' login keys only with WAM
   (the switch then updates the remembered login page) - without WAM the same name may be another person's. With WAM the proxy's header proves the person (checked on every request,
-  see below) - no password. Without WAM a username proves no person (the admin may create "meier" in two tenants for
+  see below) - no password; the IDM groups of the switch's own request are kept on the user switched to before it is
+  decided whether a group lets it in (that user has made no request since the IDM changed - 404 instead of a token
+  every request would be refused with). Without WAM a username proves no person (the admin may create "meier" in two tenants for
   two people, and a tenant admin may create a user under any name its tenant does not have yet), so **only the users
   of the same person count** - those the admin added from one another (`tenant_user.person`, below): the account lists
   no other tenant and the switch answers 404 for any other, as for a tenant without the name, so nobody learns
@@ -224,7 +226,8 @@ has no rights of its own.
   user of its tenant whose stored IDM groups name it, and for nobody else, assigned or not (`UserGroupRepository
   .GROUPS_OF_USER`, the one place every right is read through). Members sent for such a group are refused (400
   `group.membersFromIdm`, an empty list is none); setting a WAM group removes the assigned members, so nothing stale is
-  left; a user's own `groupIds` pass over such a group. The group dialog then hides the member picker, shows "Mitglieder
+  left, and removing it does too - a group that loses its WAM group starts with the members of that request or none,
+  never with rows from before nobody saw in it; a user's own `groupIds` pass over such a group. The group dialog then hides the member picker, shows "Mitglieder
   aus dem IDM" read-only and warns before the assigned members are replaced; the users' table marks "Aus dem IDM". A
   group without a WAM group is kept by hand as before. **A change of behaviour** against 1.9: such a group's members
   were "assigned and in the IDM", now "in the IDM" (CHANGELOG).

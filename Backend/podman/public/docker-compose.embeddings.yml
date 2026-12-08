@@ -11,7 +11,7 @@ name: alpdesk-ai-embeddings
 services:
 
   embeddings:
-    image: ghcr.io/xprojects-de/alpdesk-ai-embeddings:2.0.0
+    image: ghcr.io/xprojects-de/alpdesk-ai-embeddings:2.0.1
     container_name: alpdesk-ai-embeddings
     environment:
       # How long the model stays in memory after its last use (Ollama's default: 5m).

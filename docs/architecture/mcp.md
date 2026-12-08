@@ -854,7 +854,13 @@ a key, and the token renews itself.
 
 - **Protocol-neutral in `services.oauth`**: `OAuthMetadata` (the authorization server's metadata - RFC 8414 at
   `/.well-known/oauth-authorization-server[<path>]`, then OpenID at `/.well-known/openid-configuration[<path>]`, then
-  `<path>/.well-known/openid-configuration`; the document's `issuer` must be the one asked for; RFC 9728's resource
+  `<path>/.well-known/openid-configuration`; the document's `issuer` must be the one asked for; a server that does not
+  announce `S256` in `code_challenge_methods_supported` is refused, `oauth.pkceUnsupported`, as the MCP specification
+  asks - with one exception, decided 3 December 2026: for an issuer whose host is listed in
+  `app.oauth.pkce-unannounced-hosts` (`APP_OAUTH_PKCE_UNANNOUNCED_HOSTS`, default `login.microsoftonline.com`) a
+  missing field counts as S256 - Microsoft Entra ID supports it but leaves the field out; a field that is there and
+  does not name S256 is refused for a listed host too. A setting, not a constant, so an installation with Entra in a
+  national cloud or another such server needs no release; its value replaces the default; RFC 9728's resource
   metadata), `OAuthClient` (the flow and the grant), `OAuthHttp` (every call of the flow), `OAuthAddresses` (our own
   addresses), `OAuthReachability`. The messages are built and parsed by Nimbus (`com.nimbusds:oauth2-oidc-sdk`) as a
   library only: our JDK `HttpClient` sends them - never Nimbus' own `send()`, which follows redirects and knows nothing

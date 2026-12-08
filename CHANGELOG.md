@@ -6,6 +6,53 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
+## [2.0.1] - 2026-12-08
+
+### Added
+
+- "API version" at a model on an OpenAI-compatible server (optional): sent with every call as `?api-version=...`. It
+  connects Azure OpenAI - also behind a company's gateway - where only addresses of the form
+  `.../openai/deployments/<deployment>` are offered; such a model failed with "does not know the model" before. A
+  model with an API version gets its output limit the way Azure's newer models want it. Empty for every other server,
+  which is asked as before.
+- `APP_OAUTH_PKCE_UNANNOUNCED_HOSTS` (optional): the sign-in servers that support PKCE with S256 without announcing
+  it, default `login.microsoftonline.com`. An installation whose software signs in through another such server - Entra
+  in a national cloud - lists it there; nothing to do for everyone else. The compose files pass it on; set empty, no
+  server is taken without announcing it.
+
+### Changed
+
+- Libraries updated: Micronaut 5.2.9, the AWS library 2.60.1, Angular 22.3.2 and the PDF library 1.2.4 - a PDF the
+  assistant creates now understands more CSS (`calc()`, gradients).
+- The sandbox images come with pandas 3.1.2 (before: 3.0.6) and updated server libraries, the video image also with
+  ONNX Runtime 1.32.0 and OpenCV 5.1.0. Code the assistant writes may behave slightly differently, as pandas' release
+  notes describe - for example, a CSV file of 5 MB or more is read with several threads.
+
+### Fixed
+
+- Connected software that signs in through Microsoft Entra ID can be signed in to: Entra does not announce PKCE in its
+  description although it supports it, and such a server was refused ("does not support PKCE with S256").
+- A mailbox as a file store: a mail whose text names an unknown character set or encoding no longer fails every run
+  of a knowledge source or a task over that mailbox. Its HTML text is taken instead where it has one; else the text
+  is left out of `mail.txt` with a note. Its attachments and every other mail are read as before.
+- A SharePoint or OneDrive folder with more than 50 000 entries is refused like one of any other file store, instead
+  of being read to its end.
+- Sign-in through a WAM proxy with IDM groups: a user group whose WAM group is removed starts without members, also
+  where it still held assigned members from before 2.0.0 - they would have got its knowledge areas and rights unseen.
+  And the switch to another tenant no longer hands out a session for a tenant whose IDM group the person has left
+  (it was refused with the next request and signed the person out); the tenant is answered as not found.
+
+### Security
+
+- Code execution: a program of a session is now closed to the session's other programs from its first instruction
+  until its system-call filter is set. Before, on a host that lets a user's processes attach to each other (Yama's
+  `ptrace_scope` 0, the default of several distributions), code could in principle catch a program while it started
+  and have it run without the filter - and so open network connections. An installation with code execution takes
+  the fix with the new sandbox image; the app itself is unchanged.
+- The sandbox images come with Pillow 13.0.0, which fixes a number of vulnerabilities in reading and writing images
+  (several rated critical). An installation with code execution takes them with the new sandbox image.
+- Micronaut 5.2.9 brings the framework's security fixes since 5.2.6, among them HEAD requests checked like GET.
+
 ## [2.0.0] - 2026-11-25
 
 A major version, and a new name: **Alpdesk AI is now Zirmo** - a product of Alpdesk. Only the name changes: the

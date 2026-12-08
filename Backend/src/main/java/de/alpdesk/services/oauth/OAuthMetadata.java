@@ -7,13 +7,18 @@ import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import de.alpdesk.services.common.ServiceException;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Nullable;
 import jakarta.inject.Singleton;
 import net.minidev.json.JSONObject;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Reads what an authorization server and a protected resource publish about themselves (docs/architecture/mcp.md
@@ -24,9 +29,15 @@ import java.util.List;
 public class OAuthMetadata {
 
     private final OAuthHttp http;
+    private final Set<String> pkceUnannouncedHosts;
 
-    OAuthMetadata(OAuthHttp http) {
+    OAuthMetadata(OAuthHttp http,
+                  @Value("${app.oauth.pkce-unannounced-hosts:login.microsoftonline.com}") String pkceUnannouncedHosts) {
         this.http = http;
+        this.pkceUnannouncedHosts = Arrays.stream(pkceUnannouncedHosts.split(","))
+                .map(host -> host.strip().toLowerCase(Locale.ROOT))
+                .filter(host -> !host.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** What a protected resource names: the first authorization server and the scopes it supports (null: none). */
@@ -73,13 +84,12 @@ public class OAuthMetadata {
                 "its sign-in server's description could not be read");
     }
 
-    private static AuthorizationServer usable(AuthorizationServerMetadata metadata, String issuer, String connectionName) {
+    private AuthorizationServer usable(AuthorizationServerMetadata metadata, String issuer, String connectionName) {
         // RFC 8414: without grant_types_supported a server offers the authorization code (and implicit).
         if (metadata.getGrantTypes() != null && !metadata.getGrantTypes().contains(GrantType.AUTHORIZATION_CODE)) {
             throw noAuthorizationCode(connectionName);
         }
-        if (metadata.getCodeChallengeMethods() == null
-                || !metadata.getCodeChallengeMethods().contains(CodeChallengeMethod.S256)) {
+        if (!supportsS256(metadata.getCodeChallengeMethods(), issuer)) {
             throw OAuthHttp.gateway("oauth.pkceUnsupported", connectionName,
                     "its sign-in server does not support PKCE with S256");
         }
@@ -92,6 +102,21 @@ public class OAuthMetadata {
                 Boolean.TRUE.equals(metadata.getCustomParameter("client_id_metadata_document_supported")),
                 metadata.supportsAuthorizationResponseIssuerParam(),
                 authMethod(metadata.getTokenEndpointAuthMethods()));
+    }
+
+    /**
+     * A server that announces no code challenge methods is refused, as the MCP specification asks - except the hosts
+     * of app.oauth.pkce-unannounced-hosts (APP_OAUTH_PKCE_UNANNOUNCED_HOSTS): Microsoft Entra ID, the default,
+     * supports PKCE with S256 but leaves the field out of its metadata, and refusing it would refuse every software
+     * that signs in through Entra. The issuer is the one whose own address the metadata came from, so no other server
+     * gets the exception by naming such a host.
+     */
+    boolean supportsS256(@Nullable List<CodeChallengeMethod> announced, String issuer) {
+        if (announced != null) {
+            return announced.contains(CodeChallengeMethod.S256);
+        }
+        String host = URI.create(issuer).getHost();
+        return host != null && pkceUnannouncedHosts.contains(host.toLowerCase(Locale.ROOT));
     }
 
     /**

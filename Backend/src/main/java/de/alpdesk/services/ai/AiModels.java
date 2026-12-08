@@ -559,8 +559,10 @@ public class AiModels {
                     .temperature(sent.temperature()).think(sent.ollamaThink()).timeout(timeout).maxRetries(retries)
                     .build();
             case OPENAI_COMPATIBLE -> OpenAiChatModel.builder().baseUrl(server(model)).apiKey(apiKey)
+                    .customQueryParams(apiVersion(model))
                     .httpClientBuilder(withoutRedirects()).logRequests(false).logResponses(false)
-                    .modelName(model.modelName()).maxTokens(sent.maxTokens()).temperature(sent.temperature())
+                    .modelName(model.modelName()).maxTokens(maxTokens(model, sent))
+                    .maxCompletionTokens(maxCompletionTokens(model, sent)).temperature(sent.temperature())
                     .reasoningEffort(sent.serverEffort()).timeout(timeout).maxRetries(retries).build();
             case BEDROCK -> BedrockChatModel.builder().client(bedrock.client(server(model), apiKey))
                     .modelId(model.modelName()).defaultRequestParameters(bedrockParameters(sent))
@@ -591,8 +593,10 @@ public class AiModels {
                     .temperature(sent.temperature()).think(sent.ollamaThink()).returnThinking(true).timeout(timeout)
                     .build();
             case OPENAI_COMPATIBLE -> OpenAiStreamingChatModel.builder().baseUrl(server(model)).apiKey(apiKey)
+                    .customQueryParams(apiVersion(model))
                     .httpClientBuilder(withoutRedirects()).logRequests(false).logResponses(false)
-                    .modelName(model.modelName()).maxTokens(sent.maxTokens()).temperature(sent.temperature())
+                    .modelName(model.modelName()).maxTokens(maxTokens(model, sent))
+                    .maxCompletionTokens(maxCompletionTokens(model, sent)).temperature(sent.temperature())
                     .reasoningEffort(sent.serverEffort()).returnThinking(true).timeout(timeout).build();
             case BEDROCK -> BedrockStreamingChatModel.builder().client(bedrock.streamingClient(server(model), apiKey))
                     .modelId(model.modelName()).defaultRequestParameters(bedrockParameters(sent))
@@ -683,6 +687,7 @@ public class AiModels {
                     .httpClientBuilder(withoutRedirects()).logRequests(false).logResponses(false)
                     .modelName(model.modelName()).timeout(timeout).build();
             case OPENAI_COMPATIBLE -> OpenAiEmbeddingModel.builder().baseUrl(server(model)).apiKey(apiKey)
+                    .customQueryParams(apiVersion(model))
                     .httpClientBuilder(withoutRedirects()).logRequests(false).logResponses(false)
                     .modelName(model.modelName()).timeout(timeout).build();
             // AiModelService refuses Anthropic embedding models: Anthropic has no embedding API.
@@ -697,6 +702,24 @@ public class AiModels {
     private String server(AiModel model) {
         servers.requireAllowed(model.baseUrl(), model.displayName());
         return model.baseUrl();
+    }
+
+    /** Azure OpenAI's addresses of the form .../openai/deployments/... answer 404 without it. */
+    private static Map<String, String> apiVersion(AiModel model) {
+        return model.apiVersion() == null ? Map.of() : Map.of("api-version", model.apiVersion());
+    }
+
+    /**
+     * The output limit of an OpenAI-compatible server: "max_tokens", which every such server knows - but Azure OpenAI's
+     * newer models refuse it and want "max_completion_tokens" (HTTP 400 "Unsupported parameter"). An entry with an API
+     * version is Azure OpenAI: only Azure asks for one.
+     */
+    private static @Nullable Integer maxTokens(AiModel model, Sent sent) {
+        return model.apiVersion() == null ? sent.maxTokens() : null;
+    }
+
+    private static @Nullable Integer maxCompletionTokens(AiModel model, Sent sent) {
+        return model.apiVersion() == null ? null : sent.maxTokens();
     }
 
     /** Ollama itself asks for no key; one in front of it (a reverse proxy) takes it as a bearer token. */

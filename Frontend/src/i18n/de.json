@@ -386,6 +386,8 @@
       "model": {
         "alreadyInCatalog": "Dieses Modell ist bereits im Katalog",
         "anthropicNoEmbedding": "Anthropic bietet keine Embedding-Modelle an",
+        "apiVersionInvalid": "Die API-Version besteht aus Buchstaben, Ziffern, Punkten, Bindestrichen und Unterstrichen, höchstens 40 Zeichen",
+        "apiVersionOnlyCompatible": "Nur ein Modell auf einem OpenAI-kompatiblen Server hat eine API-Version",
         "bedrockAddressInvalid": "Eine Bedrock-Adresse nennt ihre Region: https://bedrock-runtime.<region>.amazonaws.com",
         "bedrockKeyInvalid": "Ein Bedrock-Schlüssel ist ein IAM-Zugriffsschlüssel: seine ID, ein Doppelpunkt, sein Secret",
         "bedrockKeyRequired": "Ein Bedrock-Modell braucht seinen Zugriffsschlüssel",
@@ -2195,6 +2197,9 @@
       "apiKeyStored": "Gespeichert: {{hint}} - leer lassen = unverändert. Ein anderer Host verwirft ihn.",
       "apiKeyOptional": "Optional - nur wenn der Server einen verlangt",
       "removeApiKey": "Gespeicherten Key entfernen",
+      "apiVersion": "API-Version",
+      "apiVersionHint": "Nur für einen Server, der sie bei jedem Aufruf verlangt, etwa Azure OpenAI unter .../openai/deployments/<deployment> - dort 2024-10-21 oder neuer. Sonst leer lassen.",
+      "apiVersionInvalid": "Die API-Version besteht aus Buchstaben, Ziffern, Punkten, Bindestrichen und Unterstrichen, höchstens 40 Zeichen.",
       "contextLength": "Kontextlänge",
       "contextLengthHint": "Leer = 32768. Was nicht hineinpasst, schneidet Ollama ohne Meldung ab.",
       "contextLengthRange": "Die Kontextlänge muss eine ganze Zahl von {{min}} bis {{max}} sein.",

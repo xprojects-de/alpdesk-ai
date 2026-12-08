@@ -46,6 +46,8 @@ public record AiModelRequest(
         @Nullable Boolean removeApiKey,
         /** OLLAMA chat models only: the context length; left out = the default. */
         @Nullable Integer contextLength,
+        /** OPENAI_COMPATIBLE only: the API version the server wants with every call; left out = none. */
+        @Nullable String apiVersion,
         /** Chat models only: the most tokens one answer may take, reasoning included; left out = the default. */
         @Nullable Integer maxOutputTokens,
         /** A request with a longer prompt pays the tier prices; left out = one price (no tier). */

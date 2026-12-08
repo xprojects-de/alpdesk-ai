@@ -76,7 +76,8 @@ protected by the software:
   entered - its addresses and token at the tenant (the image `alpdesk-ai-sandbox`,
   ["Code execution" of the installation guide](Backend/podman/public/README.md#code-execution)). This holds for every
   question of the tenant, also those of its client software
-  (`/api/v1/chat` and `/api/v1/chat/stream`, API key) and of its MCP key (`ask_assistant`): whoever holds one of its keys can have code run in
+  (`/api/v1/chat` and `/api/v1/chat/stream`, API key) and of its MCP key (`ask_assistant`, and the A2A
+  server `/a2a` where the key opens that door): whoever holds one of its keys can have code run in
   its sandbox - there is no switch per key. Never give two tenants the same
   instance - the app refuses an address another tenant already has, but not another name for the same container: the
   container is what keeps them apart; within it a session's cleanup keeps the tenant's users apart. A
@@ -86,7 +87,10 @@ protected by the software:
   `docker-compose.prod.yml` (`internal: true`) keeps the internet out, but it is one network for the app's unproxied
   port and every tenant's sandbox: there, only the sandbox's seccomp filter (no network socket for a session's
   program) keeps code from reaching the app or another tenant's instance - so nothing in the container may run code a
-  session left behind outside that filter: the image's health check starts Python isolated (`-I`), which ignores
+  session left behind outside that filter, and no program of a session may reach into one that has not set its filter
+  yet: a program is started from an interpreter its user cannot read, which the kernel closes to the user's other
+  processes until the filter is set (since 2.0.1 - update the sandbox image with the app), and the image's health
+  check starts Python isolated (`-I`), which ignores
   what a session writes into the user's site directory under `/work` (before 2.0.0 it did not - update the sandbox
   images). It needs no root or capabilities: run it as
   shipped (not root, read-only, all capabilities dropped). It runs without an AppArmor profile (`apparmor=unconfined`
@@ -112,11 +116,12 @@ protected by the software:
   through a link to a file that a connected software names in a tool's result, whose content then reaches the chat. List
   only hosts that are meant for it (a model server of the installation), never `localhost` or the app's own pod.
 - **`APP_FILE_STORE_INTERNAL_HOSTS` opens its hosts to every tenant admin's file stores.** A file store (SFTP, FTPS,
-  an S3 endpoint) that a tenant admin enters must not lie in an internal network - unless its host is on this list:
+  an S3 endpoint, an IMAP mailbox) that a tenant admin enters must not lie in an internal network - unless its host is on this list:
   then any port of it can be connected to by the app on behalf of every tenant. List only the file servers meant for
   it, never `localhost`, the database or the app's own pod. A listed host may also be an S3 endpoint over plain
   `http://` (an own S3 server without a certificate): the access key's secret never goes over the wire, but the files
-  do, unencrypted inside that network.
+  do, unencrypted inside that network. And a listed host may be a mailbox over unencrypted IMAP: there the mailbox's
+  password goes over the wire too, with the mails.
 - **A file store's server proves itself before the password goes out.** For SFTP a tenant admin confirms the
   fingerprint of the server's host key, which a check shows first; for FTPS the certificate must come from an
   authority the installation trusts, or its fingerprint is confirmed the same way. Until then, and whenever the
@@ -162,8 +167,11 @@ protected by the software:
   reaches, `Sites.Read.All` reads every site of the company.
 - **A scheduled task's text is data, never code.** A tenant admin writes a task in YAML or JSON; it is checked against
   a fixed format before it is stored - no expressions beyond comparing counts, no scripts, no anchors -, and its steps
-  are the app's own. Its agent steps reach no tool but searching and reading the lines the task read, and no tool of
-  connected software. Only the admin's switch lets a tenant have tasks at all. From outside a task is started only with
+  are the app's own. Its `agent` and `verify` steps reach no tool but searching and reading the lines the task read, and no
+  tool of connected software. Two steps reach more, only where the task's text says so: an `extract` step with
+  `knowledge: true` also searches the company knowledge, and a `prompt` step with `assistant` asks like the tenant's
+  assistant - the company knowledge and the areas it names, the reading tools of the connected software it names, the
+  web with `web: true` - never a changing tool, the sandbox or a file. Only the admin's switch lets a tenant have tasks at all. From outside a task is started only with
   an API key a tenant admin assigned it to, or through the tenant's MCP or A2A server with an MCP key it is assigned
   to - one run
   of a task at a time, and a schedule at most every 15 minutes. A task drafted with AI is checked like one written by hand and never saved by the
@@ -225,7 +233,10 @@ So nobody has to find it out the hard way:
   leaves tokens with the installation - encrypted like the keys (`APP_SECRET_KEY`), never returned by the API, the
   access token sent to the connection's own host only. Every address of the sign-in the installation calls (the software's metadata,
   the authorization server's) passes the rules of a connected software's address: HTTPS, no internal address unless
-  listed, no redirect followed. The server's sign-in page, which only the browser opens, must be a web address
+  listed, no redirect followed. A sign-in server must announce PKCE with S256 - except the hosts in
+  `APP_OAUTH_PKCE_UNANNOUNCED_HOSTS` (default `login.microsoftonline.com`, Microsoft Entra ID, which supports it
+  without announcing it); the installation sends the S256 challenge to every server, but a listed server that ignored
+  it would leave the sign-in without that protection - the operator lists only servers known to support it. The server's sign-in page, which only the browser opens, must be a web address
   (`https://`, plain HTTP only to a listed host) - anything else, such as a `javascript:` address, starts no sign-in. A tenant admin can make the installation register itself as a client at a server the
   admin names (dynamic registration) - no secret of the installation is involved, and a secret the server hands out
   stays with that connection's grant.
@@ -248,7 +259,9 @@ So nobody has to find it out the hard way:
   topic into a query - but a model may still carry a word of a document into one. Turn it on only for the groups and
   keys that need it. A scheduled task searches the web only where its text says so (`web: true` on an assistant's
   prompt step): there nobody watches the queries, and what the task reads - log lines, documents, mails - is written
-  by others.
+  by others. The queries and the Tavily key go to Tavily's own address; `APP_WEB_SEARCH_ADDRESS` (not in the compose
+  files - for a test stack answering like Tavily) sends both to the address it names instead: never set it in an
+  installation.
 - **Models can be misled.** A document, an uploaded file, a web page the web search found or a connected software's
   answer may contain instructions
   aimed at the model (prompt injection). The design limits the damage - web pages reach the model marked as unchecked
@@ -291,8 +304,9 @@ So nobody has to find it out the hard way:
   results and the files its tools return then stay in the installation, an MCP client gets the assistant's answer.
 - **MCP clients that act on the computer read the company's documents as text.** What `search_knowledge`,
   `read_document` and `ask_assistant` hand to an MCP client reaches an agent that may write files or run commands
-  there (Claude Code, Cowork). The MCP server's own tools change nothing and are marked read-only (`run_task` starts a task a tenant
-  admin assigned to the key; a passed-through changing tool is the software's, above), but a document's
+  there (Claude Code, Cowork). The MCP server's own tools change nothing and are marked read-only - except
+  `run_task`, which starts a run of a task a tenant admin assigned to the key and carries no such mark, so a client
+  may ask the person before it (a passed-through changing tool is the software's, above) -, but a document's
   content - uploaded, pushed by the client software or read from a file store - is unchecked text to that agent: a
   prepared document is prompt injection on the user's computer. Give MCP keys only to people who know this, and keep
   the client's own permissions tight.

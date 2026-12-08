@@ -189,7 +189,8 @@ The app's environment variables, set through the file `.env` next to `docker-com
 | `APP_BRANDING_NAME` / `APP_BRANDING_PRIMARY_COLOR` / `APP_BRANDING_LOGO` | Optional, the installation's look (default "Zirmo", `#49732a`, the Zirmo logo; `APP_BRANDING_LOGO=` empty = no logo) - the admin's dashboard and every tenant the admin gave no look of its own. The logo is a PNG, JPEG or WebP of at most 512 KB: copy it into the volume `files` (`podman cp logo.png alpdesk-ai:/home/app/files/branding-logo.png`) and set `/home/app/files/branding-logo.png` |
 | `APP_AI_PLAIN_HTTP_HOSTS` | Optional: the hosts of own model servers reached over plain HTTP, comma separated (e.g. `ollama,10.0.0.5`) - every other server needs HTTPS. See "Own model servers". A listed host is also exempt from the "no internal address" rule, and the exemption counts for the addresses of connected software (MCP) that every tenant admin may enter: any port of it becomes reachable to the app's requests - never list `localhost` or the app's own container |
 | `USE_SYSTEM_CA_CERTS` | Optional: `1` trusts the certificates of the company's own authorities in the volume's `certificates/` - see "Own model servers" (FTPS file stores and S3 endpoints too) |
-| `APP_FILE_STORE_INTERNAL_HOSTS` | Optional: the hosts of file stores (SFTP, FTPS, S3 endpoints) in the internal network, comma separated (e.g. `logs.intern,10.0.5.20`) - every other file store must be a public host. Every tenant admin may enter a listed host, on any port: never list `localhost`, the database or the app's own container. A listed host may be an S3 endpoint over plain `http://` (see "File stores") |
+| `APP_FILE_STORE_INTERNAL_HOSTS` | Optional: the hosts of file stores (SFTP, FTPS, S3 endpoints, IMAP mailboxes) in the internal network, comma separated (e.g. `logs.intern,10.0.5.20`) - every other file store must be a public host. Every tenant admin may enter a listed host, on any port: never list `localhost`, the database or the app's own container. A listed host may be an S3 endpoint over plain `http://` or a mailbox over unencrypted IMAP (see "File stores") |
+| `APP_OAUTH_PKCE_UNANNOUNCED_HOSTS` | Optional: the sign-in servers of connected software (OAuth) that support PKCE with S256 without announcing it, comma separated. Default `login.microsoftonline.com` (Microsoft Entra ID); every other sign-in server that does not announce it is refused ("does not support PKCE with S256"). A value replaces the default - keep Entra's host in it when adding one (e.g. `login.microsoftonline.com,login.microsoftonline.us`); set empty (`APP_OAUTH_PKCE_UNANNOUNCED_HOSTS=`), no server is taken without announcing it. List only a server known to support PKCE with S256 |
 | `JAVA_TOOL_OPTIONS` | Optional JVM options. Recommended: a fixed heap and a clean restart when it runs out, e.g. `-Xmx2g -XX:+ExitOnOutOfMemoryError` on a server with 8 GB (`-Xmx1g` on 4 GB) - without it the JVM takes a quarter of the server's memory and keeps running after it ran out of it |
 | `MICRONAUT_SERVER_CONTEXT_PATH` | Optional: the sub-path behind a reverse proxy - see "Behind a reverse proxy under a sub-path" |
 | `APP_WAM_ENABLED` / `APP_WAM_USER_HEADER` / `APP_WAM_NAME_HEADER` | Optional: sign-in through a WAM proxy - see "Sign-in through a WAM proxy" |
@@ -394,9 +395,19 @@ for one, its key.
   approved for it only later - the playground tells which answer. The log names Bedrock's error code when a call
   fails: `AccessDeniedException` - the model is not enabled or the
   policy does not allow it; `UnrecognizedClientException` - the key is wrong.
+- **Gemini 3 behind a gateway** that speaks the OpenAI API (provider "OpenAI-compatible"): switch "Can use tools"
+  off in the catalog entry. Gemini 3 sends a thought signature with every tool call and refuses the next round
+  unless it comes back, which the OpenAI API has no field for - an answer fails with "failed - please try again" as
+  soon as the model uses a tool. With the provider "Gemini" (Google's own API) tools work.
 - **GPT in an EU region through Azure OpenAI**: provider "OpenAI-compatible", address
   `https://<resource>.openai.azure.com/openai/v1`, the resource's key, the deployment's name as model id. Create the
-  deployment as type "Data Zone EU" - "Global" may process anywhere. Not tested by us yet - tell us if it works.
+  deployment as type "Data Zone EU" - "Global" may process anywhere.
+  Where only the older form of address is offered (often behind a company's gateway; "does not know the model" with
+  the address above): address `https://<host>/openai/deployments/<deployment>` - up to, not including,
+  `/chat/completions` - and the field "API version" ("API-Version") of the catalog entry, e.g. `2025-04-01-preview`;
+  it is sent as `?api-version=...` with every call. Take `2024-10-21` or newer: the output limit goes out as
+  `max_completion_tokens`, which older versions refuse (every answer then fails with "failed - please try again"). Switch "Takes a temperature (creativity)" off for a GPT-5 or newer model -
+  they refuse one.
 
 - **HTTPS only.** The server's key and the company's documents go there. Plain HTTP only to the hosts in
   `APP_AI_PLAIN_HTTP_HOSTS` - a server in the same pod or the internal network.

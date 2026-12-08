@@ -11,6 +11,8 @@ export const MIN_OUTPUT_TOKENS = 256;
 export const MAX_OUTPUT_TOKENS = 1_000_000;
 /** An absolute http(s) address without user, query or fragment - whether plain http is allowed, the backend decides. */
 const SERVER_ADDRESS = /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/i;
+/** What becomes part of the address of every call: nothing that brings a further parameter along. */
+const API_VERSION = /^[A-Za-z0-9._-]{1,40}$/;
 /** Like the backend: a Bedrock runtime address names its region, e.g. https://bedrock-runtime.eu-central-1.amazonaws.com. */
 const BEDROCK_ADDRESS = /^https?:\/\/([^\s/?#@]*\.)?bedrock-runtime(-fips)?\.[a-z]{2}(-[a-z]+)+-\d+\.[^\s/?#@]*\/?$/;
 /** An IAM access key as the catalog keeps it: its id, a colon, its secret. */
@@ -36,6 +38,7 @@ export interface AiModelFormValue {
     apiKey: string;
     removeApiKey: boolean;
     contextLength: number | null;
+    apiVersion: string;
     maxOutputTokens: number | null;
     tierThreshold: number | null;
     tierInputPrice: number | null;
@@ -191,6 +194,9 @@ function serverErrors(value: AiModelFormValue): ValidationErrors {
     if (value.provider === "BEDROCK") {
         return bedrockErrors(address, value.apiKey.trim());
     }
+    if (takesApiVersion(value) && value.apiVersion.trim() !== "" && !API_VERSION.test(value.apiVersion.trim())) {
+        return {apiVersionInvalid: true};
+    }
     const contextLength = takesContextLength(value) ? value.contextLength : null;
     if (contextLength === null || `${contextLength}` === "") {
         return {};
@@ -199,6 +205,14 @@ function serverErrors(value: AiModelFormValue): ValidationErrors {
     return Number.isInteger(length) && length >= MIN_CONTEXT_LENGTH && length <= MAX_CONTEXT_LENGTH
         ? {}
         : {contextLengthRange: true};
+}
+
+/**
+ * Only an OpenAI-compatible server may want an API version with every call - Azure OpenAI's addresses of the form
+ * .../openai/deployments/<deployment>.
+ */
+export function takesApiVersion(value: Pick<AiModelFormValue, "provider">): boolean {
+    return value.provider === "OPENAI_COMPATIBLE";
 }
 
 /** Only an Ollama chat model is told its context length - an OpenAI-compatible server sets its own. */
@@ -261,6 +275,9 @@ export function buildAiModelRequest(value: AiModelFormValue): AiModelRequest {
         request.apiKey = apiKey;
     } else if (value.removeApiKey) {
         request.removeApiKey = true;
+    }
+    if (takesApiVersion(value) && value.apiVersion.trim() !== "") {
+        request.apiVersion = value.apiVersion.trim();
     }
     if (takesContextLength(value) && value.contextLength !== null && `${value.contextLength}` !== "") {
         request.contextLength = Number(value.contextLength);

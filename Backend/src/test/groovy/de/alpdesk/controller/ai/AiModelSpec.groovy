@@ -247,6 +247,7 @@ class AiModelSpec extends Specification {
         "a Bedrock API key instead"            | [apiKey: "ABSKQmVkcm9ja0FQSUtleS1leGFtcGxl"]
         "an embedding model"                   | [kind: "EMBEDDING", dimension: 1024]
         "a context length"                     | [contextLength: 8192]
+        "an API version"                       | [apiVersion: "2025-04-01-preview"]
     }
 
     def "a Bedrock model's key stays with its region - another region needs the key again"() {
@@ -301,6 +302,10 @@ class AiModelSpec extends Specification {
         "a context length on OpenAI-compatible"    | [contextLength: 8192]
         "a context length too small"               | [provider: "OLLAMA", contextLength: 512]
         "a context length too large"               | [provider: "OLLAMA", contextLength: 2_000_000]
+        "an API version on Ollama"                 | [provider: "OLLAMA", apiVersion: "2025-04-01-preview"]
+        "an API version bringing a parameter"      | [apiVersion: "2025-04-01&key=secret"]
+        "an API version with a blank"              | [apiVersion: "2025 04"]
+        "an API version too long"                  | [apiVersion: "v" * 41]
         "a provider's model with an address"       | [provider: "OPENAI", baseUrl: "https://models.example.com/v1"]
         "a provider's model with a key"            | [provider: "ANTHROPIC", baseUrl: null, apiKey: "sk-ant-1234567890"]
         "too few output tokens"                    | [maxOutputTokens: 100]
@@ -325,6 +330,28 @@ class AiModelSpec extends Specification {
         api.status(api.adminToken, "POST", "/admin/models", [provider: "OLLAMA", kind: "EMBEDDING", modelName: "e-" + AiApi.unique(),
                 displayName: "E", dimension: 1024, inputPrice: 0, outputPrice: 0, baseUrl: "http://ollama-intern:11434",
                 contextLength: 8192]) == HttpStatus.BAD_REQUEST
+    }
+
+    def "an OpenAI-compatible model keeps the API version its server wants - left out or blank, none"() {
+        given:
+        def address = [baseUrl: "https://models.example.com/openai/deployments/firmen-modell"]
+
+        when:
+        def model = serverModel("OPENAI_COMPATIBLE", address + [apiVersion: " 2025-04-01-preview "])
+        def embedding = api.admin("POST", "/admin/models", [provider: "OPENAI_COMPATIBLE", kind: "EMBEDDING",
+                modelName: "e-" + AiApi.unique(), displayName: "E", dimension: 1024, inputPrice: 0, outputPrice: 0,
+                apiVersion: "v1.2_beta"] + address)
+
+        then:
+        model.apiVersion == "2025-04-01-preview"
+        embedding.apiVersion == "v1.2_beta"
+        api.admin("GET", "/admin/models").find { it.id == model.id }.apiVersion == "2025-04-01-preview"
+
+        expect: "saved without it, it is gone - the dialog sends every field"
+        api.admin("PUT", "/admin/models/${model.id}", model + [apiVersion: blank]).apiVersion == null
+
+        where:
+        blank << [null, " "]
     }
 
     def "a chat model keeps its own output limit - left out, the installation's applies; an update changes it"() {

@@ -20,6 +20,7 @@ describe("ai-model.util", () => {
         apiKey: "",
         removeApiKey: false,
         contextLength: null,
+        apiVersion: "",
         maxOutputTokens: null,
         tierThreshold: null,
         tierInputPrice: null,
@@ -249,6 +250,21 @@ describe("ai-model.util", () => {
             expect(ollama(2_000_000)).toEqual({contextLengthRange: true});
             expect(ollama(512, "EMBEDDING")).toBeNull();
             expect(aiModelErrors(server({contextLength: 512}))).toBeNull();
+        });
+
+        it("takes an API version on an OpenAI-compatible server only - nothing that brings a parameter along", () => {
+            expect(aiModelErrors(server({apiVersion: " 2025-04-01-preview "}))).toBeNull();
+            expect(aiModelErrors(server({apiVersion: "v1.2_beta"}))).toBeNull();
+            expect(aiModelErrors(server({apiVersion: "2025-04-01&key=secret"}))).toEqual({apiVersionInvalid: true});
+            expect(aiModelErrors(server({apiVersion: "v".repeat(41)}))).toEqual({apiVersionInvalid: true});
+            expect(aiModelErrors(server({provider: "OLLAMA", apiVersion: "a b"}))).toBeNull();
+            expect(buildAiModelRequest(server({apiVersion: " 2025-04-01-preview "})).apiVersion).toBe(
+                "2025-04-01-preview",
+            );
+            expect(buildAiModelRequest(server({apiVersion: " "})).apiVersion).toBeUndefined();
+            expect(
+                buildAiModelRequest(server({provider: "OLLAMA", apiVersion: "2024-10-21"})).apiVersion,
+            ).toBeUndefined();
         });
 
         it("sends address, a new key or its removal, and the context length where it belongs", () => {

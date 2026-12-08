@@ -67,6 +67,57 @@ class ModelServerSpec extends Specification {
         request.body.model == "firmen-modell"
     }
 
+    def "a server that wants an API version gets it with every call - Azure OpenAI's deployment addresses"() {
+        given:
+        String deployment = "/openai/deployments/firmen-modell"
+        server.json(deployment + "/chat/completions", 200, openAiAnswer("Hallo Welt"))
+        server.json("/openai/deployments/firmen-embedding/embeddings", 200, [object: "list", model: "firmen-embedding",
+                data: [[object: "embedding", index: 0, embedding: [0.1, 0.2, 0.3]]], usage: [prompt_tokens: 3, total_tokens: 3]])
+        def chatModel = model(AiProvider.OPENAI_COMPATIBLE, server.url(deployment), null, null, true, true, null, "2025-04-01-preview")
+        def embeddingModel = model(AiProvider.OPENAI_COMPATIBLE, server.url("/openai/deployments/firmen-embedding"), 3, null,
+                true, true, null, "2025-04-01-preview")
+
+        when:
+        aiModels.chat(chatModel, "sk-farm-key-123", [UserMessage.from("Hallo?")], [], ChatOptions.NONE)
+        aiModels.embed(embeddingModel, "sk-farm-key-123", [TextSegment.from("Text")])
+
+        then:
+        server.requests*.path == [deployment + "/chat/completions", "/openai/deployments/firmen-embedding/embeddings"]
+        server.requests*.query == ["api-version=2025-04-01-preview"] * 2
+
+        and: "it is Azure OpenAI, whose newer models refuse max_tokens"
+        server.requests[0].body.max_completion_tokens == 100
+        !server.requests[0].body.containsKey("max_tokens")
+
+        when: "streamed"
+        server.requests.clear()
+        String streaming = "/openai/deployments/firmen-stream"
+        server.stream(streaming + "/chat/completions", "text/event-stream", [
+                "data: " + json(openAiChunk("Hallo ", null)) + "\n\n",
+                "data: " + json(openAiChunk("Welt", "stop")) + "\n\n",
+                "data: [DONE]\n\n"])
+
+        then:
+        streamed(model(AiProvider.OPENAI_COMPATIBLE, server.url(streaming), null, null, true, true, null, "2025-04-01-preview")) ==
+                ["Hallo ", "Welt"]
+        server.requests*.query == ["api-version=2025-04-01-preview"]
+        server.requests[0].body.max_completion_tokens == 100
+        !server.requests[0].body.containsKey("max_tokens")
+    }
+
+    def "a server without an API version is asked without a query"() {
+        given:
+        server.json("/v1/chat/completions", 200, openAiAnswer("Hallo"))
+
+        when:
+        aiModels.chat(model(AiProvider.OPENAI_COMPATIBLE, server.url("/v1")), null, [UserMessage.from("Hallo?")], [], ChatOptions.NONE)
+
+        then:
+        server.requests*.query == [null]
+        server.requests[0].body.max_tokens == 100
+        !server.requests[0].body.containsKey("max_completion_tokens")
+    }
+
     def "a server without a key gets no Authorization header"() {
         given:
         server.json("/v1/chat/completions", 200, openAiAnswer("Ohne Key"))
@@ -762,17 +813,18 @@ class ModelServerSpec extends Specification {
 
     private static AiModel model(AiProvider provider, String baseUrl, Integer dimension = null, Integer contextLength = null,
                                  boolean takesTemperature = true, boolean steersReasoning = true,
-                                 Integer maxOutputTokens = null) {
+                                 Integer maxOutputTokens = null, String apiVersion = null) {
         new AiModel(1L, provider, dimension ? ModelKind.EMBEDDING : ModelKind.CHAT,
                 dimension ? "firmen-embedding" : "firmen-modell", "Firmen-KI", dimension, BigDecimal.ONE, BigDecimal.ONE,
                 true, false, false, false, false, takesTemperature, steersReasoning, true, baseUrl, null, null,
-                contextLength, maxOutputTokens, null, null, null, null, null, null, null, Instant.now(), Instant.now())
+                contextLength, apiVersion, maxOutputTokens, null, null, null, null, null, null, null, Instant.now(),
+                Instant.now())
     }
 
     private static AiModel reranker(String baseUrl) {
         new AiModel(1L, AiProvider.TEI, ModelKind.RERANK, "bge-reranker-v2-m3", "Firmen-Reranker", null, BigDecimal.ZERO,
                 BigDecimal.ZERO, true, false, false, false, false, false, false, false, baseUrl, null, null, null, null,
-                null, null, null, null, null, null, null, Instant.now(), Instant.now())
+                null, null, null, null, null, null, null, null, Instant.now(), Instant.now())
     }
 
     /** The real AiModels asking Gemini's image models at the spec's server instead of Google's. */
@@ -783,7 +835,7 @@ class ModelServerSpec extends Specification {
     private static AiModel geminiImageModel() {
         new AiModel(1L, AiProvider.GEMINI, ModelKind.IMAGE, "gemini-bild", "Gemini Bild", null, BigDecimal.ONE,
                 BigDecimal.ONE, true, false, false, false, false, false, false, false, null, null, null,
-                null, null, null, null, null, null, null, null, null, Instant.now(), Instant.now())
+                null, null, null, null, null, null, null, null, null, null, Instant.now(), Instant.now())
     }
 
     /** Gemini's generateContent answer: one candidate with these parts, and the usage. */
@@ -955,6 +1007,7 @@ class ModelServerSpec extends Specification {
             http.createContext(path) { HttpExchange exchange ->
                 String body = exchange.requestBody.text
                 requests << [path         : exchange.requestURI.path,
+                             query        : exchange.requestURI.query,
                              authorization: exchange.requestHeaders.getFirst("Authorization"),
                              apiKey       : exchange.requestHeaders.getFirst("x-goog-api-key"),
                              body         : body ? ObjectMapper.getDefault().readValue(body, Map) : [:]]

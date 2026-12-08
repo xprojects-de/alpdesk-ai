@@ -349,6 +349,84 @@ class WamGroupsSpec extends Specification {
         (admin("GET", "/admin/tenants/${tenant.id}/users").body as List).every { it.username != username }
     }
 
+    def "the switch to a tenant whose IDM group the person left answers 404 - the groups of the switch's own request count"() {
+        given: "a person with an account in a topic and in the general chat, signed in to the general chat"
+        def topic = createTenant()
+        def general = createTenant()
+        def username = unique("idm-switch")
+        def thema = unique("AI-Thema")
+        def allgemein = unique("AI-Allgemein")
+        def both = "$thema,$allgemein".toString()
+        admin("POST", "/admin/tenants/${topic.id}/groups", [name: "Thema", wamGroup: thema])
+        admin("POST", "/admin/tenants/${general.id}/groups", [name: "Allgemein", wamGroup: allgemein])
+        def token = request(null, username, both, "POST", "/login/wam", [tenantId: general.id]).body.access_token as String
+
+        when: "the IDM drops the topic's group - the topic's user has made no request since"
+        def left = request(token, username, allgemein, "POST", "/tenant/account/switch", [tenantId: topic.id])
+
+        then: "no token for a tenant every request would be refused in"
+        left.status == HttpStatus.NOT_FOUND
+        left.body.code == "account.switchTenantNotFound"
+
+        when: "listed again"
+        def back = request(token, username, both, "POST", "/tenant/account/switch", [tenantId: topic.id])
+
+        then:
+        back.status == HttpStatus.OK
+        request(back.body.access_token as String, username, both, "GET", "/tenant/account").body.tenantId == topic.id
+    }
+
+    def "a group whose WAM group is removed starts without members - a row from before does not come to count"() {
+        given:
+        def tenant = createTenant()
+        def assignedBefore = approvedUser(tenant)
+        def sales = area(tenant, "Vertrieb")
+        def group = admin("POST", "/admin/tenants/${tenant.id}/groups",
+                [name: "Vertrieb", wamGroup: "Gruppe1", areaIds: [sales.id]]).body as Map
+        // A member row from before 2.0.0, when a group with a WAM group was also assigned.
+        groupRepository.addMember(group.id as Long, assignedBefore.id as Long)
+
+        when: "the admin removes the WAM group and says nothing about members"
+        def saved = admin("PUT", "/admin/tenants/${tenant.id}/groups/${group.id}", [name: "Vertrieb", wamGroup: ""])
+        request(assignedBefore.token, assignedBefore.username, "Gruppe1", "GET", "/tenant/account")
+
+        then: "nobody the admin did not see in the group is in it"
+        saved.status == HttpStatus.OK
+        saved.body.userIds == []
+        groups.areasOfUser(assignedBefore.id as Long).isEmpty()
+
+        when: "assigned now"
+        admin("PUT", "/admin/tenants/${tenant.id}/groups/${group.id}", [name: "Vertrieb", userIds: [assignedBefore.id]])
+
+        then:
+        groups.areasOfUser(assignedBefore.id as Long) == [sales.id]
+    }
+
+    def "the web search follows the header too: only while the proxy lists the group that may search"() {
+        given:
+        def tenant = createTenant()
+        def user = approvedUser(tenant)
+        admin("POST", "/admin/tenants/${tenant.id}/groups", [name: "Recherche", wamGroup: "Gruppe1", webSearch: true])
+
+        when:
+        request(user.token, user.username, "Gruppe1", "GET", "/tenant/account")
+
+        then:
+        groups.searchesWeb(user.id as Long)
+
+        when: "taken out of the IDM group"
+        request(user.token, user.username, "Gruppe2", "GET", "/tenant/account")
+
+        then:
+        !groups.searchesWeb(user.id as Long)
+
+        when: "a request without the header lists none"
+        request(user.token, user.username, null, "GET", "/tenant/account")
+
+        then:
+        !groups.searchesWeb(user.id as Long)
+    }
+
     def "only the admin sets, changes or removes a WAM group - it gives access; a tenant admin's save that keeps it passes"() {
         given: "a tenant admin the proxy let through, and a group whose WAM group the admin set"
         def tenant = createTenant()

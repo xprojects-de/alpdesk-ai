@@ -186,6 +186,58 @@ class MailboxStoreSpec extends Specification {
         !text.contains("style")
     }
 
+    def "a mail whose text cannot be read is listed all the same - its attachment a file, the other mails read: #variant"() {
+        given: "anyone can send such a mail"
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        deliver(mailbox, rawMail(textHeaders), daysAgo(2))
+        deliver(mailbox, invoiceMail("rechnung.txt", "date: 2026-03-14"), daysAgo(1))
+        def store = checked(admin, imapStore(mailbox))
+
+        when: "the mailbox is walked as a knowledge source and a task walk it"
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def messages = session.list("/")
+        def broken = session.list("/" + messages[0].name())
+        def text = new String(session.readWhole("/" + messages[0].name() + "/mail.txt", broken.find { it.name() == "mail.txt" }.size(), 1_000_000), "UTF-8")
+        def attachment = new String(session.readWhole("/" + messages[0].name() + "/beleg.txt", broken.find { it.name() == "beleg.txt" }.size(), 1_000_000), "UTF-8")
+        def other = session.list("/" + messages[1].name())
+        session.close()
+
+        then:
+        broken*.name() == ["beleg.txt", "mail.txt"]
+        attachment.strip() == "date: 2026-03-20"
+        text.contains("Subject: Kaputt")
+        text.contains("(the text could not be read)")
+        other*.name() == ["mail.txt", "rechnung.txt"]
+
+        where:
+        variant                        | textHeaders
+        "an unknown character set"     | "Content-Type: text/plain; charset=x-bogus"
+        "an unknown transfer encoding" | "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: x-bogus"
+    }
+
+    def "a mail whose plain text cannot be read gives its HTML text instead"() {
+        given:
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        deliver(mailbox, alternativeMail("Content-Type: text/plain; charset=x-bogus"), daysAgo(1))
+        def store = checked(admin, imapStore(mailbox))
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def message = session.list("/")[0].name()
+        def files = session.list("/" + message)
+        def text = new String(session.readWhole("/" + message + "/mail.txt", files.find { it.name() == "mail.txt" }.size(), 1_000_000), "UTF-8")
+        session.close()
+
+        then:
+        text.contains("Subject: Zwei Fassungen")
+        text.contains("Die Lieferung kommt am Montag.")
+        !text.contains("(the text could not be read)")
+    }
+
     def "the password goes out only over a connection the server proved itself on"() {
         given: "the same account on a server with a self-signed certificate"
         def mailbox = account()
@@ -361,6 +413,25 @@ class MailboxStoreSpec extends Specification {
         message.setText(html, "UTF-8", "html")
         message.saveChanges()
         message
+    }
+
+    /** A mail as its sender wrote it, headers of the text part included: a text and the attachment beleg.txt. */
+    private static MimeMessage rawMail(String textHeaders) {
+        String raw = ["From: irgendwer@example.com", "To: belege@example.com", "Subject: Kaputt", "MIME-Version: 1.0",
+                      "Content-Type: multipart/mixed; boundary=\"grenze\"", "", "--grenze", textHeaders, "", "Der Text",
+                      "--grenze", "Content-Type: text/plain; charset=UTF-8",
+                      "Content-Disposition: attachment; filename=\"beleg.txt\"", "", "date: 2026-03-20", "--grenze--",
+                      ""].join("\r\n")
+        new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes("UTF-8")))
+    }
+
+    /** A mail in two versions as its sender wrote it: a plain text with these headers, and the same as HTML. */
+    private static MimeMessage alternativeMail(String plainHeaders) {
+        String raw = ["From: irgendwer@example.com", "To: belege@example.com", "Subject: Zwei Fassungen",
+                      "MIME-Version: 1.0", "Content-Type: multipart/alternative; boundary=\"grenze\"", "", "--grenze",
+                      plainHeaders, "", "Der Text", "--grenze", "Content-Type: text/html; charset=UTF-8", "",
+                      "<p>Die Lieferung kommt am Montag.</p>", "--grenze--", ""].join("\r\n")
+        new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes("UTF-8")))
     }
 
     /** A mail forwarded as an attachment: the enclosed message carries the delivery note. */

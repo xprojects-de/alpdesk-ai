@@ -41,7 +41,9 @@ CLEANED = (WORK, "/tmp", "/dev/shm", "/var/tmp", "/dev/mqueue", "/run/lock")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # confine.py needs the system's Python (python3-seccomp) - the server runs on a venv of its own, the code on another.
-SYSTEM_PYTHON = "/usr/bin/python3"
+# Its copy to execute only (Dockerfile): until confine.py has set the filter, the process is closed to the session's
+# other programs - one left from an earlier call could otherwise write into its memory and go on without a filter.
+SEALED_PYTHON = "/usr/bin/python3-sealed"
 VENV_PYTHON = "/opt/venv/bin/python3"
 # What a program of a session sees of the environment - nothing of the server's.
 PROGRAM_ENVIRONMENT = {
@@ -100,7 +102,7 @@ started = set()
 
 def confined(program, cwd):
     """Starts a program in a process group of its own (confine.py keeps every descendant in it)."""
-    command = [SYSTEM_PYTHON, "-I", os.path.join(HERE, "confine.py"), "--server-pid", str(os.getpid()),
+    command = [SEALED_PYTHON, "-I", os.path.join(HERE, "confine.py"), "--server-pid", str(os.getpid()),
                "--memory-mb", str(MEMORY_MB), "--processes", str(PROCESSES), "--file-mb", str(FILE_MB), "--"]
     environment = dict(PROGRAM_ENVIRONMENT, HOME=cwd)
     with started_lock:

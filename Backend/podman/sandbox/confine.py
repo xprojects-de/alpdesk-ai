@@ -7,18 +7,26 @@ kernel from 4.x on (docs/architecture/code-execution.md):
   killing that group), no signals to the server by any of the system calls that send one, no new namespaces, keyrings,
   BPF or io_uring.
 
-Run by the server with the system's Python (it holds the seccomp module), then replaced by the program:
-    python3 -I confine.py --server-pid N --memory-mb M --processes P --file-mb F -- program args...
+Run by the server with the system's Python (it holds the seccomp module) in its copy to execute only, then replaced by
+the program:
+    python3-sealed -I confine.py --server-pid N --memory-mb M --processes P --file-mb F -- program args...
 """
 
-import argparse
-import errno
-import os
-import resource
-import socket
-import sys
+import ctypes
 
-import seccomp
+# Before anything else: until the filter is set, no other program of the session may write into this process's memory
+# through /proc. The sealed interpreter is started that way already; this is for a host that starts it dumpable
+# (fs.suid_dumpable=1). The program this becomes is dumpable again - and filtered.
+ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE
+
+import argparse  # noqa: E402
+import errno  # noqa: E402
+import os  # noqa: E402
+import resource  # noqa: E402
+import socket  # noqa: E402
+import sys  # noqa: E402
+
+import seccomp  # noqa: E402
 
 
 def main():

@@ -7,6 +7,7 @@ import de.alpdesk.entities.ai.ModelKind;
 import de.alpdesk.repositories.ai.AiModelRepository;
 import de.alpdesk.security.SecretCipher;
 import de.alpdesk.services.common.ServiceException;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 
@@ -16,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * The catalog of AI models and their prices, maintained by the admin - for the models on own servers with the server
@@ -31,6 +33,7 @@ public class AiModelService {
      */
     public static final int MAX_DIMENSION = 2000;
 
+    private static final Pattern API_VERSION = Pattern.compile("[A-Za-z0-9._-]{1,40}");
     static final int MIN_CONTEXT_LENGTH = 1024;
     static final int MAX_CONTEXT_LENGTH = 1_048_576;
     static final int MIN_OUTPUT_TOKENS = 256;
@@ -86,7 +89,8 @@ public class AiModelService {
                 readsScans, request.takesTemperature() == null || request.takesTemperature(),
                 Boolean.TRUE.equals(request.steersReasoning()), request.callsTools() == null || request.callsTools(),
                 baseUrl, key.encrypted(), key.hint(),
-                request.contextLength(), request.maxOutputTokens(), request.tierThreshold(), request.tierInputPrice(),
+                request.contextLength(), apiVersion(request), request.maxOutputTokens(), request.tierThreshold(),
+                request.tierInputPrice(),
                 request.tierOutputPrice(), request.cacheReadPrice(), request.cacheWritePrice(),
                 request.tierCacheReadPrice(), request.tierCacheWritePrice(), now, now));
     }
@@ -135,7 +139,7 @@ public class AiModelService {
                 request.takesTemperature() != null ? request.takesTemperature() : model.takesTemperature(),
                 request.steersReasoning() != null ? request.steersReasoning() : model.steersReasoning(),
                 request.callsTools() != null ? request.callsTools() : model.callsTools(), baseUrl, key.encrypted(),
-                key.hint(), request.contextLength(), request.maxOutputTokens(), request.tierThreshold(),
+                key.hint(), request.contextLength(), apiVersion(request), request.maxOutputTokens(), request.tierThreshold(),
                 request.tierInputPrice(), request.tierOutputPrice(), request.cacheReadPrice(), request.cacheWritePrice(),
                 request.tierCacheReadPrice(), request.tierCacheWritePrice(), model.createdAt(), Instant.now())));
     }
@@ -193,6 +197,7 @@ public class AiModelService {
         }
 
         validateServer(request);
+        validateApiVersion(request);
         validateBedrock(request);
 
         validateMaxOutputTokens(request);
@@ -275,6 +280,28 @@ public class AiModelService {
                     + MIN_CONTEXT_LENGTH + " and " + MAX_CONTEXT_LENGTH,
                     Map.of("min", String.valueOf(MIN_CONTEXT_LENGTH), "max", String.valueOf(MAX_CONTEXT_LENGTH)));
         }
+    }
+
+    /**
+     * It becomes part of the address of every call ("?api-version=..."): nothing but what a version is made of, so no
+     * further parameter comes in with it.
+     */
+    private static void validateApiVersion(AiModelRequest request) {
+        if (isBlank(request.apiVersion())) {
+            return;
+        }
+        if (request.provider() != AiProvider.OPENAI_COMPATIBLE) {
+            throw ServiceException.badRequest("model.apiVersionOnlyCompatible",
+                    "Only a model on an OpenAI-compatible server takes an API version");
+        }
+        if (!API_VERSION.matcher(request.apiVersion().trim()).matches()) {
+            throw ServiceException.badRequest("model.apiVersionInvalid",
+                    "The API version consists of letters, digits, dots, hyphens and underscores, 40 characters at most");
+        }
+    }
+
+    private static @Nullable String apiVersion(AiModelRequest request) {
+        return isBlank(request.apiVersion()) ? null : request.apiVersion().trim();
     }
 
     /**

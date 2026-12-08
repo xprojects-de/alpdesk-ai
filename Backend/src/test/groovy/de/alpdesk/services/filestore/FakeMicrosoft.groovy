@@ -80,6 +80,10 @@ class FakeMicrosoft extends GraphAddresses {
     volatile int validFrom = 0
     /** A next page of a listing answered with 200 and a proxy's HTML page instead of Graph's JSON. */
     volatile boolean brokenNextPage = false
+    /** A listing names its next page on another host (this server under the name localhost, path /elsewhere). */
+    volatile boolean foreignNextPage = false
+    /** A next page of a listing answers 302 to /v1.0/redirected. */
+    volatile boolean redirectsNextPage = false
 
     FakeMicrosoft() {
         def keys = KeyPairGenerator.getInstance("RSA").with { initialize(2048); generateKeyPair() }
@@ -117,6 +121,8 @@ class FakeMicrosoft extends GraphAddresses {
         ignoresRange = false
         foreignDownload = false
         brokenNextPage = false
+        foreignNextPage = false
+        redirectsNextPage = false
         validFrom = tokens.get()
         ["projekte-dokumente", "projekte-archiv", "onedrive-dokumente"].each { folders[it] = ConcurrentHashMap.newKeySet() }
     }
@@ -249,6 +255,10 @@ class FakeMicrosoft extends GraphAddresses {
             exchange.sendResponseHeaders(200, html.length)
             exchange.responseBody.write(html)
             exchange.close()
+        } else if (rest == "/page" && redirectsNextPage) {
+            exchange.responseHeaders.add("Location", "${graph()}/redirected".toString())
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
         } else if (rest == "/page") {
             Map<String, String> query = queryOf(exchange)
             children(exchange, drive, query.folder, query.skip as int)
@@ -301,8 +311,10 @@ class FakeMicrosoft extends GraphAddresses {
         int top = Math.min(pageSize, (queryOf(exchange).'$top' ?: "999") as int)
         List<Map> page = items.drop(skip).take(top)
         Map body = [value: page]
-        if (skip + top < items.size()) {
-            body."@odata.nextLink" = "${graph()}/drives/${drive}/page?folder=${URLEncoder.encode(folder, "UTF-8")}&skip=${skip + top}".toString()
+        if (skip + top < items.size() && foreignNextPage) {
+            body."@odata.nextLink" = "https://localhost:${http.address.port}/elsewhere".toString()
+        } else if (skip + top < items.size()) {
+            body."@odata.nextLink" ="${graph()}/drives/${drive}/page?folder=${URLEncoder.encode(folder, "UTF-8")}&skip=${skip + top}".toString()
         }
         respond(exchange, 200, body)
     }

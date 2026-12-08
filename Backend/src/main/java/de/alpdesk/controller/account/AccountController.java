@@ -87,7 +87,7 @@ public class AccountController {
     public HttpResponse<?> switchTenant(HttpRequest<?> request, Authentication authentication,
                                         @Body SwitchTenantRequest body) {
         var target = userService.switchTenant(TenantContext.tenantId(authentication),
-                TenantContext.userId(authentication), body.tenantId(), body.password());
+                TenantContext.userId(authentication), body.tenantId(), body.password(), wam.groups(request));
         return tokens.loginSuccess(TenantUserClaims.of(target), request);
     }
 

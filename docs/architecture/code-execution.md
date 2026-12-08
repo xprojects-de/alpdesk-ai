@@ -352,7 +352,15 @@ chroot, no Landlock (kernel 5.13). The layers:
    `rt_tgsigqueueinfo` to its pid; `tkill` and `pidfd_send_signal` not at all - the kernel drops only the signals PID 1
    has no handler for, and the server handles SIGTERM), no `unshare`, `mount`, keyrings, BPF, no io_uring (it opens
    sockets past the filter), no System V IPC and POSIX message queues (their objects outlive the process). seccomp
-   needs no privilege and exists since kernel 3.5.
+   needs no privilege and exists since kernel 3.5. **Closed until the filter is set**: `confine.py` is started with a
+   copy of the system's Python that its user may execute but not read (`/usr/bin/python3-sealed`, mode 0111) - the
+   kernel starts such a process not dumpable, so from its first instruction no other program of the session (one left
+   running by an earlier call, the same user) opens its memory through `/proc` and has it go on without a filter;
+   `confine.py` sets not dumpable itself as its first statement too, for a host with `fs.suid_dumpable=1`. The program
+   it becomes is dumpable again, and filtered. Before 2.0.1 that window was open wherever the host lets a user's
+   processes attach to each other (Yama's `ptrace_scope` 0); `selftest.py` watches programs start and fails when it
+   can open one - or when the kernel shows one's memory file as the session user's, which also tells on a host
+   where Yama refuses the open anyway (`ptrace_scope` 1).
 5. **The server cannot be read**: it is PID 1 of its container and marks itself not dumpable, so a program of the
    same user reads neither its memory nor its environment (the token) through `/proc`. An init like tini would hold
    the token in a readable environment - the server reaps orphaned processes itself instead.
@@ -484,7 +492,7 @@ when something comes: a company will ask what ran on its data.
    fifty lines of ctypes in `confine.py`, skipped where the kernel lacks it - the first hardening step should the
    sandbox ever run outside the internal network. Weighed on 11 October 2026: a token leaked to the code is worth
    little - from inside the sandbox nothing can be reached with it (no network socket; the network holds only the app
-   and the tenants' instances). The healthcheck runs isolated and not dumpable, like the server; Landlock would confine
+   and the tenants' instances). The healthcheck runs isolated and not dumpable from its start (the sealed interpreter of layer 4), like the server; Landlock would confine
    the code's view of the file system further.
 8. **A runtime of the platform is the real step up.** gVisor or Kata (Kubernetes: a `runtimeClassName`) give every
    container a kernel of its own; nothing in the sandbox changes for it. Where an installation needs more than the

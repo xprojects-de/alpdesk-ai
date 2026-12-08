@@ -21,6 +21,7 @@ describe("tenant model util", () => {
         baseUrl: null,
         keyHint: null,
         contextLength: null,
+        apiVersion: null,
         maxOutputTokens: null,
         tierThreshold: null,
         tierInputPrice: null,

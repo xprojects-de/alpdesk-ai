@@ -192,7 +192,8 @@ needs an HTTP client of our own; the MCP connections share the limit. In SECURIT
   "Permission denied" (only the check's `NLST` takes 450/550 as empty). A server without `MLSD` that lists a folder
   it may not read as empty cannot be told from an empty folder. **A listing is complete or a failure** - a knowledge source deletes the documents of
   files it no longer lists, so a part of a listing taken for all of it would delete documents nobody deleted. A folder with more than 50 000 entries
-  (`FileStoreSession.MAX_ENTRIES`) is refused (`fileStore.tooManyEntries`, 502) while it is listed, SFTP and S3 -
+  (`FileStoreSession.MAX_ENTRIES`) is refused (`fileStore.tooManyEntries`, 502) while it is listed, SFTP, S3 and SharePoint (a mailbox with more
+  messages in its days likewise) -
   a server a tenant admin runs could otherwise answer without end and fill the memory every tenant shares; FTPS,
   where Commons Net reads the whole listing itself, cuts a listing's data connection off after 32 MB
   (`FtpsStoreClient.LISTING_MAX_BYTES`, enough for `MAX_ENTRIES` lines of MLSD) and refuses more entries than
@@ -273,7 +274,10 @@ knowledge sources read it without a line changed in them; most of roadmap point 
   mailbox folder, so the path is). `list("/<message>")`: its attachments - every part with a file name, except one
   embedded in an HTML text (a part of `multipart/related` after its first: a signature's logo) - and `mail.txt` (from,
   to, date, subject and the first text part; HTML without its tags, script and style - by steps linear in the text's
-  length: anyone can send a mail, and a backtracking pattern could be held up by one made for it). Apple Mail's attachments marked inline in
+  length: anyone can send a mail, and a backtracking pattern could be held up by one made for it; a text whose
+  character set or transfer encoding nobody knows, or whose encoded text is broken, is passed over for the mail's
+  other text part - left out with a note when there is none -, the message and its attachments listed all the same;
+  only what the mail itself causes counts, a server refusing the part fails the run as before - one such mail would otherwise fail every run over the mailbox for as long as it is in the days read). Apple Mail's attachments marked inline in
   `multipart/mixed` are files. A message **forwarded as an attachment** (`message/rfc822`) is unpacked one level: its
   attachments are files, its headers and text go into `mail.txt` below "--- Forwarded message ---"; such a mail is
   fetched whole once and parsed locally (a nested message's parts fetched one by one came back empty from GreenMail),
