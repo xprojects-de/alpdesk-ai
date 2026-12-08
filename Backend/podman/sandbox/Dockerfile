@@ -48,6 +48,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-seccomp \
         bash coreutils findutils diffutils grep gawk sed jq sqlite3 file bzip2 xz-utils gzip unzip \
     && rm -rf /var/lib/apt/lists/*
+# The same interpreter again, to execute only: a process started from a program its user cannot read is closed to that
+# user's other processes from its first instruction (the kernel starts it not dumpable) - no reading or writing its
+# memory through /proc. confine.py and the health check start with it: both run as the sessions' user, and neither is
+# confined yet when it starts. Next to the system's Python, so it finds the same modules (python3-seccomp).
+RUN install -o root -g root -m 0111 "$(readlink -f /usr/bin/python3)" /usr/bin/python3-sealed
 COPY --from=libraries /opt/venv /opt/venv
 COPY --from=libraries /opt/server-venv /opt/server-venv
 COPY Backend/podman/sandbox/app.py Backend/podman/sandbox/sessions.py Backend/podman/sandbox/confine.py \
@@ -63,9 +68,10 @@ USER 10001:10001
 EXPOSE 8080
 # -I: the check runs outside every session's confinement, as the sessions' user with HOME=/work - without it Python
 # would run a usercustomize.py or .pth file a session's code left under /work/.local, unconfined and with the token.
-# Not dumpable first (prctl 4, as the server does): a session's program, the same user, can then neither read the
-# check's environment (the token) nor write its memory through /proc - only the instant before that line is left.
-HEALTHCHECK --interval=30s --timeout=5s CMD ["/usr/bin/python3", "-I", "-c", "import ctypes; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
+# Not dumpable (the sealed interpreter above; prctl 4 again, as the server does, for a host that starts such a process
+# dumpable - fs.suid_dumpable=1): a session's program, the same user, can then neither read the check's environment
+# (the token) nor write its memory through /proc.
+HEALTHCHECK --interval=30s --timeout=5s CMD ["/usr/bin/python3-sealed", "-I", "-c", "import ctypes; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
 # The server is PID 1 itself and reaps what dies orphaned: an init like tini would hold the token in an environment a
 # session (same user) could read through /proc - the server makes itself unreadable.
 ENTRYPOINT ["/opt/server-venv/bin/python3", "-I", "/opt/sandbox/app.py"]

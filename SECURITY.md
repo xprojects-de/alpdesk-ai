@@ -86,7 +86,10 @@ protected by the software:
   `docker-compose.prod.yml` (`internal: true`) keeps the internet out, but it is one network for the app's unproxied
   port and every tenant's sandbox: there, only the sandbox's seccomp filter (no network socket for a session's
   program) keeps code from reaching the app or another tenant's instance - so nothing in the container may run code a
-  session left behind outside that filter: the image's health check starts Python isolated (`-I`), which ignores
+  session left behind outside that filter, and no program of a session may reach into one that has not set its filter
+  yet: a program is started from an interpreter its user cannot read, which the kernel closes to the user's other
+  processes until the filter is set (since 2.0.1 - update the sandbox image with the app), and the image's health
+  check starts Python isolated (`-I`), which ignores
   what a session writes into the user's site directory under `/work` (before 2.0.0 it did not - update the sandbox
   images). It needs no root or capabilities: run it as
   shipped (not root, read-only, all capabilities dropped). It runs without an AppArmor profile (`apparmor=unconfined`

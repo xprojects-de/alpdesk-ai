@@ -39,6 +39,11 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Security
 
+- Code execution: a program of a session is now closed to the session's other programs from its first instruction
+  until its system-call filter is set. Before, on a host that lets a user's processes attach to each other (Yama's
+  `ptrace_scope` 0, the default of several distributions), code could in principle catch a program while it started
+  and have it run without the filter - and so open network connections. An installation with code execution takes
+  the fix with the new sandbox image; the app itself is unchanged.
 - The sandbox images come with Pillow 13.0.0, which fixes a number of vulnerabilities in reading and writing images
   (several rated critical). An installation with code execution takes them with the new sandbox image.
 

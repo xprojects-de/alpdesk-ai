@@ -187,10 +187,13 @@ answer = shell(session, "env | grep -c SANDBOX_TOKEN; echo done")
 check("a program's own environment holds no token (shell)", answer["output"].startswith("0"), answer)
 answer = python(session, "import os\n'SANDBOX_TOKEN' in os.environ")
 check("a program's own environment holds no token (python)", "False" in answer["output"], answer)
-answer = shell(session, "kill -9 1; kill -9 -1; echo still here")
-check("no signals to the server or to every process", call("GET", "/health", token=None)[0] == 200, answer)
-# SIGTERM, which the server handles (SIGKILL to PID 1 from inside the container the kernel drops anyway): by
-# sigqueue (rt_sigqueueinfo) to its pid, and by tkill to one of its threads - the two ways past a rule on kill alone.
+# SIGTERM, which the server handles - SIGKILL to PID 1 from inside the container the kernel drops anyway, so it would
+# pass without any filter.
+answer = shell(session, "kill -TERM 1 2>&1; kill -TERM -1 2>&1; echo still here")
+check("no signals to the server or to every process",
+      answer["output"].count("not permitted") == 2 and "still here" in answer["output"]
+      and call("GET", "/health", token=None)[0] == 200, answer)
+# By sigqueue (rt_sigqueueinfo) to its pid, and by tkill to one of its threads - the two ways past a rule on kill alone.
 answer = python(session, "import ctypes, os, platform\nlibc = ctypes.CDLL(None, use_errno=True)\n"
                          "queued = libc.sigqueue(1, 15, ctypes.c_void_p(0))\n"
                          "tkill = {'x86_64': 200, 'aarch64': 130}.get(platform.machine())\n"
@@ -199,6 +202,39 @@ answer = python(session, "import ctypes, os, platform\nlibc = ctypes.CDLL(None, 
                          "f'sigqueue {queued} tkill {threaded}'")
 check("no SIGTERM to the server by sigqueue or to one of its threads",
       "sigqueue -1 tkill -1" in answer["output"] and call("GET", "/health", token=None)[0] == 200, answer)
+# A program starts through confine.py, which sets its limits and its system-call filter and only then becomes the
+# program. Until the filter is set that process must be closed to the session's other programs: one that survived an
+# earlier call could otherwise write into its memory and have it go on without a filter. A thread of the session's
+# Python watches for such starts and tries to open their memory - the kernel's check is the one a write would need.
+python(session, """import os, threading
+started, opened, stop = set(), set(), threading.Event()
+def starting(pid):
+    try:
+        with open(f'/proc/{pid}/cmdline', 'rb') as line:
+            return b'confine.py' in line.read()
+    except OSError:
+        return False
+def watch():
+    while not stop.is_set():
+        for pid in os.listdir('/proc'):
+            if not pid.isdigit() or not starting(pid):
+                continue
+            started.add(pid)
+            try:
+                with open(f'/proc/{pid}/mem', 'rb'):
+                    # Still confine.py after the open: it was opened before the program took over.
+                    if starting(pid):
+                        opened.add(pid)
+            except OSError:
+                pass
+watcher = threading.Thread(target=watch, daemon=True)
+watcher.start()""")
+for _ in range(20):
+    shell(session, "true")
+answer = python(session, "stop.set()\nwatcher.join()\nf'started {len(started)} opened {len(opened)}'")
+check("the watching program saw programs start", "started 0 " not in answer["output"] and "started" in answer["output"],
+      answer)
+check("no program's memory can be opened before its filter is set", "opened 0" in answer["output"], answer)
 answer = shell(session, "touch /usr/x 2>&1; touch /opt/sandbox/x 2>&1; echo done")
 check("the system is read-only", "Read-only" in answer["output"] or "Permission denied" in answer["output"], answer)
 
