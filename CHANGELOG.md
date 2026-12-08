@@ -6,7 +6,7 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
-## [2.0.1] - unreleased
+## [2.0.1] - 2026-12-08
 
 ### Added
 
