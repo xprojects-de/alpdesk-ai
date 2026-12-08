@@ -55,6 +55,8 @@ import java.util.regex.Pattern;
 public class MailboxStoreClient {
 
     static final String MAIL_TEXT = "mail.txt";
+    /** In mail.txt where a mail's text would be, when it could not be decoded. */
+    private static final String UNREADABLE_TEXT = "(the text could not be read)";
     private static final int CONNECT_TIMEOUT = 15_000;
     private static final int READ_TIMEOUT = 60_000;
     /** The names a check shows. */
@@ -322,11 +324,27 @@ public class MailboxStoreClient {
                 return;
             }
             if (!text.bodyFound && part.isMimeType("text/plain")) {
-                text.text.append('\n').append(String.valueOf(part.getContent()).strip()).append('\n');
+                text.text.append('\n').append(textOf(part).strip()).append('\n');
                 text.bodyFound = true;
             } else if (!text.bodyFound && part.isMimeType("text/html")) {
-                text.text.append('\n').append(withoutTags(String.valueOf(part.getContent()))).append('\n');
+                text.text.append('\n').append(withoutTags(textOf(part))).append('\n');
                 text.bodyFound = true;
+            }
+        }
+
+        /**
+         * A text part's text. Anyone can send a mail naming a character set or a transfer encoding nobody knows: its
+         * text is left out, the message and its attachments are listed all the same - one such mail would otherwise
+         * fail every run over the mailbox until it is older than the days read. A connection lost fails as before.
+         */
+        private String textOf(Part part) throws MessagingException, IOException {
+            try {
+                return String.valueOf(part.getContent());
+            } catch (MessagingException | IOException e) {
+                if (!folder.isOpen()) {
+                    throw e;
+                }
+                return UNREADABLE_TEXT;
             }
         }
 

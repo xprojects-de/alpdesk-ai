@@ -31,6 +31,11 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 - Connected software that signs in through Microsoft Entra ID can be signed in to: Entra does not announce PKCE in its
   description although it supports it, and such a server was refused ("does not support PKCE with S256").
+- A mailbox as a file store: a mail whose text names an unknown character set or encoding no longer fails every run
+  of a knowledge source or a task over that mailbox. Its text is left out of `mail.txt` with a note, its attachments
+  and every other mail are read as before.
+- A SharePoint or OneDrive folder with more than 50 000 entries is refused like one of any other file store, instead
+  of being read to its end.
 
 ### Security
 

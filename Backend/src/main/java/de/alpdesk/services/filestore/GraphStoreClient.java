@@ -215,6 +215,9 @@ public class GraphStoreClient {
                         entries.add(entry);
                     }
                 }
+                if (entries.size() > MAX_ENTRIES) {
+                    throw StoreFailures.tooManyEntries(folder);
+                }
                 page = first == null ? nextPage(answer) : null;
             }
             entries.sort(Comparator.comparing(RemoteFile::name));

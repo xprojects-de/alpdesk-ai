@@ -6,6 +6,7 @@ import de.alpdesk.services.document.SourceApi
 import de.alpdesk.services.filestore.FakeMicrosoft
 import de.alpdesk.services.filestore.FileStoreApi
 import de.alpdesk.services.filestore.FileStoreService
+import de.alpdesk.services.filestore.FileStoreSession
 import de.alpdesk.services.task.TaskApi
 import io.micronaut.context.annotation.Property
 import io.micronaut.http.HttpStatus
@@ -212,6 +213,44 @@ class SharePointStoreSpec extends Specification {
 
         cleanup:
         session?.close()
+    }
+
+    def "the token goes to Graph alone - #variant"() {
+        given:
+        def tenant = api.tenant()
+        def store = checkedStore(tenant, sharePoint() + [basePath: "/"])
+        (1..5).each { microsoft.write("projekte-dokumente", "/seiten/datei-${it}.txt", "Inhalt ${it}\n") }
+        microsoft."${flag}" = true
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        session.list("/seiten")
+
+        then: "the listing fails, and nothing was asked where the answer pointed"
+        def e = thrown(ServiceException)
+        e.code() == "fileStore.readFailed"
+        !microsoft.requests.any { it.path.endsWith(notAsked) }
+
+        where:
+        variant                                             | flag                | notAsked
+        "a next page on another host is not asked"          | "foreignNextPage"   | "/elsewhere"
+        "a redirect of a next page is not followed"         | "redirectsNextPage" | "/redirected"
+    }
+
+    def "a folder with more entries than a listing holds is refused"() {
+        given:
+        def tenant = api.tenant()
+        def store = checkedStore(tenant, sharePoint() + [basePath: "/"])
+        microsoft.pageSize = 999
+        (1..FileStoreSession.MAX_ENTRIES + 1).each { microsoft.write("projekte-dokumente", "/voll/datei-${it}.txt", "") }
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        session.list("/voll")
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "fileStore.tooManyEntries"
     }
 
     def "a download address on another host than SharePoint's is not fetched"() {
