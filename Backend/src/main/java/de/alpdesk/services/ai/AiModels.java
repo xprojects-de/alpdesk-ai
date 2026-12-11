@@ -754,7 +754,8 @@ public class AiModels {
     /**
      * As {@link #request(AiModel, List, List, boolean)}; with a cache key (the agent loop's rounds) Anthropic caches
      * the conversation - its breakpoint moves with it by itself -, Bedrock up to the question (tools, instructions,
-     * history and question: what every round shares), and OpenAI gets the key. Gemini, Ollama and OpenAI-compatible
+     * history and question: what every round shares) where the catalog says the model caches - one without Bedrock's
+     * explicit prompt caching refuses a request with a cache point (HTTP 403) -, and OpenAI gets the key. Gemini, Ollama and OpenAI-compatible
      * servers cache by themselves.
      */
     static ChatRequest request(AiModel model, List<ChatMessage> messages, List<ToolSpecification> tools,
@@ -763,8 +764,10 @@ public class AiModels {
                 : switch (model.provider()) {
                     case ANTHROPIC -> AnthropicChatRequestParameters.builder().cacheAutomatically(true);
                     case OPENAI -> OpenAiChatRequestParameters.builder().promptCacheKey(cacheKey);
-                    case BEDROCK -> BedrockChatRequestParameters.builder()
-                            .promptCaching(BedrockCachePointPlacement.AFTER_LAST_USER_MESSAGE);
+                    case BEDROCK -> model.cachesPrompt()
+                            ? BedrockChatRequestParameters.builder()
+                                    .promptCaching(BedrockCachePointPlacement.AFTER_LAST_USER_MESSAGE)
+                            : BedrockChatRequestParameters.builder();
                     default -> ChatRequestParameters.builder();
                 };
         if (!tools.isEmpty() && toolsCallable) {

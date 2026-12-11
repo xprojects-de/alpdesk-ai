@@ -2217,6 +2217,8 @@
       "takesTemperatureHint": "Off for reasoning models that take no temperature (e.g. GPT-5, o3).",
       "steersReasoning": "Reasoning can be controlled",
       "steersReasoningHint": "On for models with adjustable reasoning (e.g. GPT-5, Gemini 2.5, Claude, Qwen3). \"Off\" sends Gemini a budget of 0 - Gemini 2.5 Pro cannot do that.",
+      "cachesPrompt": "Caches the prompt (Bedrock)",
+      "cachesPromptHint": "On for Claude and Amazon Nova. Off for models without Bedrock's prompt caching (e.g. Qwen, Llama, Mistral) - they refuse every question otherwise, and it looks like a refused key.",
       "callsTools": "Can use tools",
       "callsToolsHint": "Off (for small local models): the application searches the documents and reads the files beforehand and passes them along with the question - the model then cannot create files.",
       "maxOutputTokens": "Max. output tokens",

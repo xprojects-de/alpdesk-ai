@@ -256,6 +256,14 @@ import {TranslocoPipe} from "@jsverse/transloco";
                     <div class="capability-hint">
                         {{ "models.dialog.steersReasoningHint" | transloco }}
                     </div>
+                    @if (bedrock()) {
+                        <mat-checkbox formControlName="cachesPrompt">
+                            {{ "models.dialog.cachesPrompt" | transloco }}
+                        </mat-checkbox>
+                        <div class="capability-hint">
+                            {{ "models.dialog.cachesPromptHint" | transloco }}
+                        </div>
+                    }
                     <mat-checkbox formControlName="callsTools">{{
                         "models.dialog.callsTools" | transloco
                     }}</mat-checkbox>
@@ -463,6 +471,7 @@ export class AiModelDialogComponent {
             apiKey: this.fb.nonNullable.control(""),
             removeApiKey: this.fb.nonNullable.control(false),
             contextLength: this.fb.control<number | null>(this.model?.contextLength ?? null),
+            cachesPrompt: this.fb.nonNullable.control(this.model?.cachesPrompt ?? true),
             apiVersion: this.fb.nonNullable.control(this.model?.apiVersion ?? ""),
             maxOutputTokens: this.fb.control<number | null>(this.model?.maxOutputTokens ?? null),
             tierThreshold: this.fb.control<number | null>(this.model?.tierThreshold ?? null),

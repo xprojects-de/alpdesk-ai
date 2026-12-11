@@ -113,6 +113,12 @@ public record AiModel(
         @Nullable
         BigDecimal tierCacheWritePrice,
 
+        /**
+         * BEDROCK chat models: whether the agent loop's rounds carry a cache point (Bedrock's explicit prompt caching) -
+         * a model that knows none (Qwen, Llama, Mistral, ...) refuses the whole request with one.
+         */
+        boolean cachesPrompt,
+
         Instant createdAt,
 
         Instant updatedAt

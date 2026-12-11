@@ -39,6 +39,7 @@ public record AiModelResponse(
         BigDecimal cacheWritePrice,
         BigDecimal tierCacheReadPrice,
         BigDecimal tierCacheWritePrice,
+        boolean cachesPrompt,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -49,6 +50,7 @@ public record AiModelResponse(
                 model.steersReasoning(), model.callsTools(), model.baseUrl(),
                 model.keyHint(), model.contextLength(), model.apiVersion(), model.maxOutputTokens(), model.tierThreshold(),
                 model.tierInputPrice(), model.tierOutputPrice(), model.cacheReadPrice(), model.cacheWritePrice(),
-                model.tierCacheReadPrice(), model.tierCacheWritePrice(), model.createdAt(), model.updatedAt());
+                model.tierCacheReadPrice(), model.tierCacheWritePrice(), model.cachesPrompt(), model.createdAt(),
+                model.updatedAt());
     }
 }

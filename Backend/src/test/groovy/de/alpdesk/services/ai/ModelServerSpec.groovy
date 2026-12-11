@@ -558,6 +558,31 @@ class ModelServerSpec extends Specification {
         body.toolConfig.tools*.toolSpec*.name == ["similarity_search"]
     }
 
+    def "a Bedrock model without prompt caching gets no cache point - Qwen, Llama and others refuse a request with one"() {
+        given:
+        server.bytes("/model/firmen-modell/converse-stream", "application/vnd.amazon.eventstream", bedrockStream(
+                ["Hallo"], [inputTokens: 20, outputTokens: 1, totalTokens: 21]))
+        def done = new CompletableFuture<ChatResponse>()
+        def tools = [dev.langchain4j.agent.tool.ToolSpecification.builder().name("similarity_search").build()]
+        def withoutCaching = model(AiProvider.BEDROCK, BEDROCK_ADDRESS, null, null, true, false, null, null, false)
+
+        when: "a round of the agent loop, which caches for a model that can"
+        aiModels.streamChat(withoutCaching, BEDROCK_KEY, [UserMessage.from("Hallo?")], tools, true,
+                new ChatOptions(Creativity.HIGH, Reasoning.MEDIUM, "answer-1"), new StreamingChatResponseHandler() {
+            void onPartialResponse(String part) {}
+
+            void onCompleteResponse(ChatResponse response) { done.complete(response) }
+
+            void onError(Throwable error) { done.completeExceptionally(error) }
+        })
+        done.get(10, TimeUnit.SECONDS)
+
+        then:
+        def body = server.requests.first().body
+        !body.toString().contains("cachePoint")
+        body.toolConfig.tools*.toolSpec*.name == ["similarity_search"]
+    }
+
     def "Bedrock's refusals become the usual failures, its error code in the log - never its message: #errorType"() {
         given:
         server.awsError("/model/firmen-modell/converse", status, errorType, "Firmengeheimnis im Fehlertext")
@@ -813,18 +838,18 @@ class ModelServerSpec extends Specification {
 
     private static AiModel model(AiProvider provider, String baseUrl, Integer dimension = null, Integer contextLength = null,
                                  boolean takesTemperature = true, boolean steersReasoning = true,
-                                 Integer maxOutputTokens = null, String apiVersion = null) {
+                                 Integer maxOutputTokens = null, String apiVersion = null, boolean cachesPrompt = true) {
         new AiModel(1L, provider, dimension ? ModelKind.EMBEDDING : ModelKind.CHAT,
                 dimension ? "firmen-embedding" : "firmen-modell", "Firmen-KI", dimension, BigDecimal.ONE, BigDecimal.ONE,
                 true, false, false, false, false, takesTemperature, steersReasoning, true, baseUrl, null, null,
-                contextLength, apiVersion, maxOutputTokens, null, null, null, null, null, null, null, Instant.now(),
+                contextLength, apiVersion, maxOutputTokens, null, null, null, null, null, null, null, cachesPrompt, Instant.now(),
                 Instant.now())
     }
 
     private static AiModel reranker(String baseUrl) {
         new AiModel(1L, AiProvider.TEI, ModelKind.RERANK, "bge-reranker-v2-m3", "Firmen-Reranker", null, BigDecimal.ZERO,
                 BigDecimal.ZERO, true, false, false, false, false, false, false, false, baseUrl, null, null, null, null,
-                null, null, null, null, null, null, null, null, Instant.now(), Instant.now())
+                null, null, null, null, null, null, null, null, true, Instant.now(), Instant.now())
     }
 
     /** The real AiModels asking Gemini's image models at the spec's server instead of Google's. */
@@ -835,7 +860,7 @@ class ModelServerSpec extends Specification {
     private static AiModel geminiImageModel() {
         new AiModel(1L, AiProvider.GEMINI, ModelKind.IMAGE, "gemini-bild", "Gemini Bild", null, BigDecimal.ONE,
                 BigDecimal.ONE, true, false, false, false, false, false, false, false, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, Instant.now(), Instant.now())
+                null, null, null, null, null, null, null, null, null, null, true, Instant.now(), Instant.now())
     }
 
     /** Gemini's generateContent answer: one candidate with these parts, and the usage. */

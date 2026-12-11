@@ -140,6 +140,6 @@ class PricesAndCacheSpec extends Specification {
                                  BigDecimal tierCacheWrite = null) {
         new AiModel(1L, provider, ModelKind.CHAT, "m", "M", null, input, output, true, false, false, false, false, true,
                 false, true, null, null, null, null, null, null, threshold, tierInput, tierOutput, cacheRead, cacheWrite,
-                tierCacheRead, tierCacheWrite, Instant.now(), Instant.now())
+                tierCacheRead, tierCacheWrite, true, Instant.now(), Instant.now())
     }
 }

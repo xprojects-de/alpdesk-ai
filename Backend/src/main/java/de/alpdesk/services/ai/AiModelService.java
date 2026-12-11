@@ -92,7 +92,8 @@ public class AiModelService {
                 request.contextLength(), apiVersion(request), request.maxOutputTokens(), request.tierThreshold(),
                 request.tierInputPrice(),
                 request.tierOutputPrice(), request.cacheReadPrice(), request.cacheWritePrice(),
-                request.tierCacheReadPrice(), request.tierCacheWritePrice(), now, now));
+                request.tierCacheReadPrice(), request.tierCacheWritePrice(),
+                request.cachesPrompt() == null || request.cachesPrompt(), now, now));
     }
 
     /**
@@ -141,7 +142,9 @@ public class AiModelService {
                 request.callsTools() != null ? request.callsTools() : model.callsTools(), baseUrl, key.encrypted(),
                 key.hint(), request.contextLength(), apiVersion(request), request.maxOutputTokens(), request.tierThreshold(),
                 request.tierInputPrice(), request.tierOutputPrice(), request.cacheReadPrice(), request.cacheWritePrice(),
-                request.tierCacheReadPrice(), request.tierCacheWritePrice(), model.createdAt(), Instant.now())));
+                request.tierCacheReadPrice(), request.tierCacheWritePrice(),
+                request.cachesPrompt() != null ? request.cachesPrompt() : model.cachesPrompt(), model.createdAt(),
+                Instant.now())));
     }
 
     /** 409 while a tenant embeds its documents with it - deactivate it instead. */

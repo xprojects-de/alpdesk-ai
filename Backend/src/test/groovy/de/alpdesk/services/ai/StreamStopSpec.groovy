@@ -238,7 +238,7 @@ class StreamStopSpec extends Specification {
     private static AiModel model() {
         new AiModel(1L, AiProvider.GEMINI, ModelKind.CHAT, "m", "M", null, BigDecimal.ONE, BigDecimal.ONE, true, false,
                 false, false, false, true, true, true, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                Instant.now(),
+                true, Instant.now(),
                 Instant.now())
     }
 }

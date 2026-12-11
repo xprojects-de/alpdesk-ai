@@ -2217,6 +2217,8 @@
       "takesTemperatureHint": "Aus für Reasoning-Modelle, die keine Temperatur annehmen (z.B. GPT-5, o3).",
       "steersReasoning": "Nachdenken lässt sich steuern",
       "steersReasoningHint": "An für Modelle mit einstellbarem Nachdenken (z.B. GPT-5, Gemini 2.5, Claude, Qwen3). \"Aus\" schickt bei Gemini das Budget 0 - Gemini 2.5 Pro kann das nicht.",
+      "cachesPrompt": "Speichert den Prompt zwischen (Bedrock)",
+      "cachesPromptHint": "An für Claude und Amazon Nova. Aus für Modelle ohne Bedrocks Prompt-Caching (z.B. Qwen, Llama, Mistral) - sie lehnen sonst jede Frage ab, und es sieht aus wie ein abgelehnter Schlüssel.",
       "callsTools": "Kann Werkzeuge nutzen",
       "callsToolsHint": "Aus (für kleine lokale Modelle): Die Anwendung durchsucht die Dokumente und liest die Dateien vorab und gibt sie mit der Frage mit - Dateien erstellen kann das Modell dann nicht.",
       "maxOutputTokens": "Max. Ausgabe-Tokens",

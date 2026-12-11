@@ -189,10 +189,18 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   key is kept for the next call (an SDK client holds threads); both HTTP clients are built at the first Bedrock call.
 - **Claude's rules apply** (`AiModels`): thinking as `reasoning_config` with the budget (`enableReasoning`), no
   temperature while it thinks; the agent loop's rounds cached up to the question (`AFTER_LAST_USER_MESSAGE`: tools,
-  instructions, history and question); the tools listed in the last round - Claude on Bedrock refuses tool calls in
+  instructions, history and question) where the catalog says the model caches (`caches_prompt`, below); the tools listed in the last round - Claude on Bedrock refuses tool calls in
   the history without them. langchain4j's Bedrock client sends no tool choice NONE, so the model could still call one
   there; the agent loop does not run it. The cache tokens come as `BedrockTokenUsage` (input without them, as
   Anthropic's).
+- **Other models than Claude** (decided 11 December 2026): Bedrock's explicit prompt caching exists for Claude, Amazon
+  Nova and OpenAI's models only (AWS's list of that day). A model without it - Qwen, Llama, Mistral, ... - refuses a
+  request with a cache point with HTTP 403 ("unsupported model or your request did not allow prompt caching"), which
+  reads like a refused key. The catalog's switch "Caches the prompt" (`ai_model.caches_prompt`, `cachesPrompt`, on by
+  default and for every model from before) decides whether the cache point is sent; the admin switches it off for such
+  a model. Not derived from the model's name: the list changes with AWS, and an inference profile's or an imported
+  model's name says nothing. Tried by hand with Qwen3 32B in Frankfurt: answers, streams and takes tools without the
+  cache point; the agent loop with such a model has no measurement yet.
 - **Failures** as for every provider (`BedrockExceptionMapper`: 403 a refused key, 404 an unknown model, 429 a limit);
   the log line carries the HTTP status and Bedrock's error code (`AccessDeniedException`: the model not enabled for
   the account, `UnrecognizedClientException`: an unknown key) - never AWS's message.
@@ -1172,6 +1180,9 @@ The agent loop sends its whole conversation again every round - instructions, to
   `cache_control`, the breakpoint moving with the conversation by itself, 5 minutes. Every round reads what the round
   before wrote; the model sees exactly the same. Measured on twelve runs of a log check with Claude Haiku 5.5: about
   56 % cheaper with it.
+- **Amazon Bedrock**: a cache point after the question (`BedrockCachePointPlacement.AFTER_LAST_USER_MESSAGE`), only
+  for a model whose catalog entry says it caches ("Amazon Bedrock" above) - a model without Bedrock's prompt caching
+  refuses the whole request otherwise.
 - **OpenAI**: caches by itself; the key goes as `prompt_cache_key`, so the rounds reach the same cache. Its explicit
   cache options in langchain4j are not used.
 - **Gemini, Ollama, OpenAI-compatible servers**: cache by themselves (Gemini implicitly, Ollama its last prompt, vLLM

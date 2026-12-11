@@ -395,6 +395,11 @@ for one, its key.
   approved for it only later - the playground tells which answer. The log names Bedrock's error code when a call
   fails: `AccessDeniedException` - the model is not enabled or the
   policy does not allow it; `UnrecognizedClientException` - the key is wrong.
+
+  Other models of Bedrock (Qwen, Llama, Mistral, ...) are entered the same way, with their own line in the policy
+  (`arn:aws:bedrock:*::foundation-model/qwen.*`). Switch "Caches the prompt" off for them in the catalog: only Claude
+  and Amazon Nova know Bedrock's prompt caching, another model refuses every question with `AccessDeniedException`
+  while it is on.
 - **Gemini 3 behind a gateway** that speaks the OpenAI API (provider "OpenAI-compatible"): switch "Can use tools"
   off in the catalog entry. Gemini 3 sends a thought signature with every tool call and refuses the next round
   unless it comes back, which the OpenAI API has no field for - an answer fails with "failed - please try again" as

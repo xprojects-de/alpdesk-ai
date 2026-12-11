@@ -38,7 +38,7 @@ services:
     restart: always
 
   alpdesk-ai:
-    image: ghcr.io/xprojects-de/alpdesk-ai:2.0.1
+    image: ghcr.io/xprojects-de/alpdesk-ai:2.0.2
     container_name: alpdesk-ai
 
     ports:

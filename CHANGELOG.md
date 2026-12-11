@@ -6,6 +6,19 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
+## [2.0.2] - unreleased
+
+### Added
+
+- "Caches the prompt" at a model on Amazon Bedrock (on by default, nothing changes for the models there are): switch
+  it off for a model without Bedrock's prompt caching, such as Qwen, Llama or Mistral.
+
+### Fixed
+
+- A model on Amazon Bedrock other than Claude or Amazon Nova refused every question in the chat, and the message
+  blamed the key: the request asked Bedrock to cache the prompt, which these models do not know. With the new switch
+  off they answer.
+
 ## [2.0.1] - 2026-12-08
 
 ### Added
