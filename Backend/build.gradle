@@ -67,10 +67,10 @@ dependencies {
     // Not runtimeOnly: every tenant database gets a HikariCP pool of its own (services.tenant.TenantDatabases).
     implementation("io.micronaut.sql:micronaut-jdbc-hikari")
     // Text extraction from uploaded documents (services.document.DocumentTextExtractor).
-    implementation("org.apache.tika:tika-core:4.2.0")
+    implementation("org.apache.tika:tika-core:4.3.0")
     // Without junrar (RAR archives, not among the allowed types): the only library under a license that is not open
     // source (THIRD-PARTY.md). Tika then reads no RAR - nothing else changes.
-    implementation("org.apache.tika:tika-parsers-standard-package:4.2.0") {
+    implementation("org.apache.tika:tika-parsers-standard-package:4.3.0") {
         exclude(group: "com.github.junrar", module: "junrar")
     }
     // Files the chat's model creates (services.chat.FileRenderer): Markdown parsed by flexmark, DOCX and XLSX written
