@@ -142,7 +142,7 @@ dependencies {
     // keep their lines), run as a langgraph4j graph with checkpoints in the tenant database.
     implementation("org.snakeyaml:snakeyaml-engine")
     implementation("org.bsc.langgraph4j:langgraph4j-core:1.9.12")
-    implementation("org.bsc.langgraph4j:langgraph4j-postgres-saver:1.9.12")
+    implementation("org.bsc.langgraph4j:langgraph4j-postgres-saver:1.9.13")
 }
 
 application {
