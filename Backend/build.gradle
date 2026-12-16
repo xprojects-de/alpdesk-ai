@@ -85,7 +85,7 @@ dependencies {
     }
     implementation("com.vladsch.flexmark:flexmark:0.64.8")
     implementation("com.vladsch.flexmark:flexmark-ext-tables:0.64.8")
-    implementation("io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.2.4")
+    implementation("io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.2.6")
     implementation("org.jsoup:jsoup:1.24.1")
     // The AI features (docs/architecture/ai-features.md): one module per provider, pgvector for the tenants'
     // embeddings, the core for splitting documents.
