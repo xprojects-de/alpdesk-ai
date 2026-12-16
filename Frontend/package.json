@@ -37,7 +37,7 @@
     "@foblex/utils": "^1.1.1",
     "@fontsource-variable/inter": "^5.3.1",
     "@jsverse/transloco": "^8.4.0",
-    "@jsverse/transloco-locale": "^8.4.0",
+    "@jsverse/transloco-locale": "^8.4.1",
     "@lezer/highlight": "^1.2.5",
     "@material/material-color-utilities": "0.3.0",
     "@ngrx/effects": "^22.0.1",
