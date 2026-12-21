@@ -400,16 +400,16 @@ class McpSpec extends Specification {
         initialized.result.serverInfo.name == "Zirmo"
         newer.result.protocolVersion == "2025-11-25"
         notified.status == HttpStatus.ACCEPTED
-        tools*.name == ["ask_assistant", "list_tasks", "list_templates", "read_document", "run_task", "search_knowledge",
-                        "task_run"]
+        tools*.name == ["ask_assistant", "list_documents", "list_tasks", "list_templates", "read_document", "run_task",
+                        "search_knowledge", "task_run"]
         tools[0].inputSchema.required == ["question"]
         (tools[0].inputSchema.get("properties") as Map).keySet() == ["question", "template", "files"] as Set
 
         and: "the schema is flat - a list's items written out, no reference a client would have to resolve"
         (tools[0].inputSchema.get("properties") as Map).files.items.required == ["name", "content"]
         !ObjectMapper.getDefault().writeValueAsString(tools).contains('$ref')
-        tools*.annotations*.readOnlyHint == [true, true, true, true, null, true, true]
-        tools*.annotations*.destructiveHint == [false, false, false, false, null, false, false]
+        tools*.annotations*.readOnlyHint == [true, true, true, true, true, null, true, true]
+        tools*.annotations*.destructiveHint == [false, false, false, false, false, null, false, false]
 
         and: "an unknown method or tool is a JSON-RPC error; there is no event stream"
         rpc(key, "resources/list").error.code == -32601
@@ -435,9 +435,11 @@ class McpSpec extends Specification {
         (tools.find { it.name == "list_templates" }.description as String).startsWith("Lists the templates of $shownAs (the company's assistant) with what each is for - kinds")
         (tools.find { it.name == "search_knowledge" }.description as String).startsWith("Searches the documents of $shownAs - its own knowledge")
         (tools.find { it.name == "read_document" }.description as String).startsWith("Reads on in a document of $shownAs that search_knowledge found")
+        (tools.find { it.name == "list_documents" }.description as String).startsWith("Lists the documents of $shownAs - the company knowledge")
 
         and: "for facts the client's model searches and reads itself - ask_assistant for a template, files or the connected software"
         (server.instructions as String).contains("for facts search the documents with search_knowledge, read on with read_document")
+        (server.instructions as String).contains("(list_documents shows which documents there are)")
         (tools[0].description as String).contains("For facts from the documents prefer search_knowledge and read_document")
 
         and: "another tenant's client meets its own brand"

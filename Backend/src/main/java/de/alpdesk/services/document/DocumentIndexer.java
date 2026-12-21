@@ -396,6 +396,15 @@ public class DocumentIndexer implements ApplicationEventListener<ServerStartupEv
      * of every chunk (October 2026), and so would a rule, a table's separator or a line of emojis.
      */
     static String contextHeader(String path, String text) {
+        String title = title(text);
+        return (title.isEmpty() ? path : path + " – " + title) + "\n\n";
+    }
+
+    /**
+     * A document's title as every chunk carries it (see {@link #contextHeader}) - also what the MCP server's document
+     * list shows, so the list and the search name a document alike. "" for a text without one.
+     */
+    public static String title(String text) {
         String title = text.lines().map(String::strip)
                 .filter(line -> !line.startsWith(ScanReader.PAGE_MARKER))
                 .map(DocumentIndexer::withoutMarkup)
@@ -404,7 +413,7 @@ public class DocumentIndexer implements ApplicationEventListener<ServerStartupEv
         if (title.length() > MAX_TITLE) {
             title = title.substring(0, MAX_TITLE).strip() + "…";
         }
-        return (title.isEmpty() ? path : path + " – " + title) + "\n\n";
+        return title;
     }
 
     /**

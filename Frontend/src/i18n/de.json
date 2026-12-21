@@ -1409,7 +1409,7 @@
     "remove": "Entfernen",
     "regenerate": "Neu erzeugen",
     "generate": "Key anlegen",
-    "hint": "Mit einem MCP-Key fragen Claude Code, claude.ai, Claude Desktop, Cowork, GitHub Copilot oder andere MCP-Clients den Assistenten Ihrer Firma oder durchsuchen und lesen die Dokumente der Firma selbst - das Firmenwissen und die Bereiche des Keys, nie eine Liste der Dokumente. Legen Sie einen Key pro Zweck oder Personenkreis an und geben Sie ihn gezielt weiter. Die Fragen beantwortet das Standardmodell aus den Assistent-Einstellungen.",
+    "hint": "Mit einem MCP-Key fragen Claude Code, claude.ai, Claude Desktop, Cowork, GitHub Copilot oder andere MCP-Clients den Assistenten Ihrer Firma oder sehen die Liste der Dokumente der Firma, durchsuchen und lesen sie selbst - das Firmenwissen und die Bereiche des Keys, nie ein Download. Legen Sie einen Key pro Zweck oder Personenkreis an und geben Sie ihn gezielt weiter. Die Fragen beantwortet das Standardmodell aus den Assistent-Einstellungen.",
     "created": {
       "title": "Neuer MCP-Key „{{name}}“ - nur jetzt sichtbar",
       "claudeCode": "In Claude Code einrichten"

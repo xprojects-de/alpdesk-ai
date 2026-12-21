@@ -32,12 +32,16 @@ import java.util.Map;
  * /mcp keeps nothing between calls, so read_document cannot rely on "found earlier in this answer" like the chat's: the
  * search hands out each passage's document id and where it starts, and every read checks again that the MCP server
  * finds the document - a deleted one, one moved to another area or one being embedded again is not found.
+ * <p>
+ * list_documents shows which documents the key finds, each area apart ({@link DocumentList}): an overview a search
+ * cannot give, with the ids read_document reads by.
  */
 @Factory
 public class KnowledgeMcpTools {
 
     static final String SEARCH_KNOWLEDGE = "search_knowledge";
     static final String READ_DOCUMENT = "read_document";
+    static final String LIST_DOCUMENTS = "list_documents";
     /** How the descriptions name the knowledge before the tenant is known - BrandedMcpServer puts in its brand. */
     private static final String UNBRANDED = "the company";
     /** The longest query searched - a search query, not a document. */
@@ -61,23 +65,36 @@ public class KnowledgeMcpTools {
               "required": ["document"]
             }""";
 
+    private static final String LIST_SCHEMA = """
+            {
+              "type": "object",
+              "properties": {
+                "filter": {"type": "string", "description": "Optional - words that occur in the documents' path or title, ignoring case"},
+                "area": {"type": "string", "description": "Optional - list one group only: an area's name, or Company knowledge"},
+                "folder": {"type": "string", "description": "Optional - a folder with its sub-folders, e.g. Handbuch/Wartung; (no folder) for the documents without one"},
+                "page": {"type": "integer", "description": "Optional - the page of a long list, from 1"}
+              }
+            }""";
+
     private final KnowledgeSearch knowledge;
     private final KnowledgeAreaService areas;
     private final AssistantService assistants;
     private final TenantRepository tenants;
     private final TenantDatabases databases;
     private final DocumentRepository documents;
+    private final DocumentList documentList;
     private final McpJsonMapper json;
 
     public KnowledgeMcpTools(KnowledgeSearch knowledge, KnowledgeAreaService areas, AssistantService assistants,
                              TenantRepository tenants, TenantDatabases databases, DocumentRepository documents,
-                             McpJsonMapper json) {
+                             DocumentList documentList, McpJsonMapper json) {
         this.knowledge = knowledge;
         this.areas = areas;
         this.assistants = assistants;
         this.tenants = tenants;
         this.databases = databases;
         this.documents = documents;
+        this.documentList = documentList;
         this.json = json;
     }
 
@@ -103,6 +120,18 @@ public class KnowledgeMcpTools {
                 .build();
         return SyncToolSpecification.builder().tool(tool)
                 .callHandler(AssistantMcpTools.guarded(READ_DOCUMENT, this::read)).build();
+    }
+
+    @Singleton
+    SyncToolSpecification listDocuments() {
+        McpSchema.Tool tool = McpSchema.Tool.builder()
+                .name(LIST_DOCUMENTS)
+                .description(listDescription(UNBRANDED))
+                .inputSchema(json, LIST_SCHEMA)
+                .annotations(READ_ONLY)
+                .build();
+        return SyncToolSpecification.builder().tool(tool)
+                .callHandler(AssistantMcpTools.guarded(LIST_DOCUMENTS, this::list)).build();
     }
 
     /**
@@ -191,6 +220,26 @@ public class KnowledgeMcpTools {
         return text(ReadDocumentTool.part(name, text, start, end, false), false);
     }
 
+    /** The documents the key finds, by group - {@link DocumentList}. A page below 1: a tool error. */
+    private McpSchema.CallToolResult list(McpTransportContext context, McpSchema.CallToolRequest request) {
+        Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
+        Object page = arguments.getOrDefault("page", 1);
+        // The SDK refuses a page that is no integer against the schema.
+        if (!(page instanceof Number number) || number.longValue() < 1) {
+            return text("The page must be a whole number from 1.", true);
+        }
+        Tenant tenant = tenant(AssistantMcpTools.tenantId(context));
+        KnowledgeScope scope = areas.scopeOfMcpKey(AssistantMcpTools.mcpKeyId(context));
+        DocumentList.Answer answer = documentList.list(tenant, scope, new DocumentList.Request(
+                string(arguments.get("filter")), string(arguments.get("area")), string(arguments.get("folder")),
+                (int) Math.min(number.longValue(), Integer.MAX_VALUE)));
+        return text(answer.text(), answer.error());
+    }
+
+    private static String string(Object value) {
+        return value instanceof String text ? text : null;
+    }
+
     private String foundText(Tenant tenant, KnowledgeScope scope, Long documentId) {
         return documents.findFoundText(databases.dataSource(tenant.databaseName()), documentId, allowedAreas(scope))
                 .orElse("");
@@ -220,6 +269,14 @@ public class KnowledgeMcpTools {
                 + "document whole, a long one in parts of about a page and a half - from the offset " + SEARCH_KNOWLEDGE
                 + " or an earlier part names. Use it when a passage is cut off or the answer needs what comes before or "
                 + "after it: the rest of a list or of the steps, the example to a rule.";
+    }
+
+    static String listDescription(String company) {
+        return "Lists the documents of " + company + " - the company knowledge and each knowledge area this access "
+                + "reaches, one line per document: its path, title, id, length in characters and last change. Use it to "
+                + "see which documents there are, or to find one by its name or folder; read one by its id with "
+                + READ_DOCUMENT + ". For facts inside the documents use " + SEARCH_KNOWLEDGE + ". A large knowledge "
+                + "shows its folders first: list one with folder, or narrow down with filter.";
     }
 
     private static McpSchema.CallToolResult text(String text, boolean isError) {

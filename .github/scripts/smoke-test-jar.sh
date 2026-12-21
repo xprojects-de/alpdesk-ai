@@ -13,7 +13,7 @@
 #      (/api/v1/chat/stream ends with "done") - both through a fake Ollama server of this
 #      script (langchain4j-ollama's HTTP client and JSON under AOT, plain HTTP to an allowed host) - and the admin
 #      imports a ZIP archive with it; the tenant's MCP server initializes, answers ask_assistant through the same
-#      fake, finds the DOCX with search_knowledge and reads it with read_document, and offers the tenant's templates as
+#      fake, finds the DOCX with search_knowledge, lists it with list_documents and reads it with read_document, and offers the tenant's templates as
 #      prompts; and the tenant's software is connected through its MCP server (the same fake answers as one): its tools
 #      are read, and in the chat of a tenant user whose group may read the software the model calls one (the MCP Java SDK's
 #      client and its JSON under AOT), and - switched "Direkt an MCP-Clients" and given to an MCP key - passed through: its
@@ -342,6 +342,12 @@ searched=$(curl -sS -X POST -H "Authorization: Bearer $mcp_key" -H "Content-Type
   "http://127.0.0.1:$PORT/mcp") || true
 document_id=$(sed -nE 's/.*smoke\.docx\\" \(document ([0-9]+).*/\1/p' <<< "$searched")
 [[ "$document_id" =~ ^[0-9]+$ ]] || fail "the MCP server's search_knowledge answered: $searched"
+# The list of what the key finds names the same document with its id (DocumentList, the title computed like the indexer's).
+listed=$(curl -sS -X POST -H "Authorization: Bearer $mcp_key" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_documents","arguments":{"filter":"smoke"}}}' \
+  "http://127.0.0.1:$PORT/mcp") || true
+grep -q "smoke.docx" <<< "$listed" && grep -q "(document $document_id, " <<< "$listed" \
+  || fail "the MCP server's list_documents answered: $listed"
 read_back=$(curl -sS -X POST -H "Authorization: Bearer $mcp_key" -H "Content-Type: application/json" \
   -d "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"read_document\",\"arguments\":{\"document\":$document_id}}}" \
   "http://127.0.0.1:$PORT/mcp") || true

@@ -219,7 +219,8 @@ public class AssistantMcpTools {
                 + "working. When the user names " + brand + " - or a part of the name - or asks about the company's own "
                 + "knowledge, use this server instead of answering from general knowledge: for facts search the "
                 + "documents with " + KnowledgeMcpTools.SEARCH_KNOWLEDGE + ", read on with "
-                + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself, naming the documents; ask " + brand + " with "
+                + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself, naming the documents ("
+                + KnowledgeMcpTools.LIST_DOCUMENTS + " shows which documents there are); ask " + brand + " with "
                 + ASK_ASSISTANT + " for a template, files to check against the company's rules, or an answer that needs "
                 + "the company's connected software.";
     }
@@ -252,6 +253,7 @@ public class AssistantMcpTools {
                 case LIST_TEMPLATES -> listDescription(assistant);
                 case KnowledgeMcpTools.SEARCH_KNOWLEDGE -> KnowledgeMcpTools.searchDescription(brand) + knows;
                 case KnowledgeMcpTools.READ_DOCUMENT -> KnowledgeMcpTools.readDescription(brand);
+                case KnowledgeMcpTools.LIST_DOCUMENTS -> KnowledgeMcpTools.listDescription(brand);
                 default -> tool.description();
             };
             branded.add(new McpSchema.Tool(tool.name(), tool.title(), description, tool.inputSchema(),

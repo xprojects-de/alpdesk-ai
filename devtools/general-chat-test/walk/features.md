@@ -259,6 +259,7 @@ so the gap is seen.
 | MCP-07 | Tool `list_templates`: names, each with its description | both | `check.py` |
 | MCP-08 | Tool `search_knowledge(query)` (passages with path, document id, where to read on; no chat model) | both | `check.py` |
 | MCP-09 | Tool `read_document(document, offset?)` by id | both | `check.py` |
+| MCP-18 | Tool `list_documents(filter?, area?, folder?, page?)`: what the key finds, each area apart, path, title, id, characters, date; a large group by folder, pages of 200; no chat model | both | `check.py` |
 | MCP-10 | Tools `list_tasks` (with each task's description), `run_task` (waits up to 60 s), `task_run` for the tasks assigned to the key | both | `scenarios.py` |
 | MCP-11 | Templates as MCP prompts (`prompts/list`, `prompts/get` with optional `question`; slash commands in the client) | both | `check.py` |
 | MCP-12 | Pass-through: reading tools of the key's software listed as `<connection>__<tool>` (max 32 chars) and called by the client; the result as the software sent it (long text, images, files with their type, web links as links, own resource links embedded); every failure a tool error | both | walk B12; `check.py` |

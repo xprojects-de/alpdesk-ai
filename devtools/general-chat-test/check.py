@@ -23,7 +23,8 @@ new one, clara in no group refused, the WAM headers ignored; in both modes the a
     signed in again,
   - after `setup.py knowledge`: the client software at /api/v1 with its keys - its tenant and areas, a push with
     externalId (new, unchanged, replaced, deleted), a key writes and lists only where it reads, another tenant's
-    document 404; an MCP client searching and reading itself (search_knowledge, read_document) - never the area its key
+    document 404; an MCP client searching, listing and reading itself (search_knowledge, list_documents,
+    read_document) - never the area its key
     does not release -, the templates as prompts, a key without the A2A door refused at /a2a,
   - after `setup.py stores`: the file store proves itself by its fingerprint, the knowledge source syncs a file in,
     replaces it when it changes, deletes it when it vanishes (and takes it in again), a task's mistake is told with its
@@ -573,6 +574,12 @@ if machines:
     found, _ = stack.tool(mcp_key, "search_knowledge", {"query": "Kennwort der Personalplanung der Instandhaltung"})
     check("the area the key does not release is never found", "INTERN-7731" not in found and RESTRICTED_FILE not in found,
           found[:400])
+    listed, error = stack.tool(mcp_key, "list_documents", {"filter": "p200"})
+    check("list_documents lists the maintenance plan under the id the search gave",
+          not error and '"wartungsplan-presse-p200.md"' in listed and f"(document {match.group(1)}, " in listed,
+          listed[:400])
+    listed, _ = stack.tool(mcp_key, "list_documents", {})
+    check("list_documents never lists the area the key does not release", RESTRICTED_FILE not in listed, listed[:400])
     if full:
         prompts = [p["name"] for p in (stack.mcp(mcp_key, "prompts/list")[1].get("result") or {}).get("prompts", [])]
         check("the tenant's template is a prompt of its MCP server", "stoerungsbericht" in prompts, prompts)
@@ -618,7 +625,8 @@ if machines:
     mcp_key = topic_of["Wartung"]["mcpKey"]
     names = {tool["name"] for tool in (stack.mcp(mcp_key, "tools/list")[1].get("result") or {}).get("tools", [])}
     check("the MCP server offers its own tools to the key",
-          {"ask_assistant", "list_templates", "search_knowledge", "read_document"} <= names, sorted(names))
+          {"ask_assistant", "list_templates", "search_knowledge", "read_document", "list_documents"} <= names,
+          sorted(names))
     templates, error = stack.tool(mcp_key, "list_templates", {})
     check("list_templates answers - a template with what it is for",
           not error and (not full or "- Störungsbericht: A fault report for a machine" in templates), templates[:300])

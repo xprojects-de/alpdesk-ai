@@ -6,10 +6,14 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
-## [2.0.2] - unreleased
+## [2.1.0] - unreleased
 
 ### Added
 
+- **The MCP server lists the documents**: a new tool `list_documents` shows an MCP client (Claude Code, claude.ai,
+  Cowork, Copilot) which documents its key finds - the company knowledge and each of the key's areas apart, one line
+  per document with path, title, id, length and last change; `filter`, `area`, `folder` and pages of 200 narrow it
+  down, a large knowledge shows its folders first. No model is called.
 - "Caches the prompt" at a model on Amazon Bedrock (on by default, nothing changes for the models there are): switch
   it off for a model without Bedrock's prompt caching, such as Qwen, Llama or Mistral.
 

@@ -15,7 +15,10 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -30,6 +33,8 @@ public class DocumentRepository {
     private static final String INSERT = "INSERT INTO document (file_name, folder, content_type, size_bytes, text, "
             + "reads_images, status, uploaded_by, origin, external_id, content_hash, area_id, source_id, created_at, "
             + "updated_at) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?) ";
+    /** The beginning of a document's text a list reads - its title is the first line with a letter or a digit. */
+    public static final int LISTED_BEGINNING = 2_000;
 
     /** A new document, waiting to be embedded. */
     public Document insert(DataSource dataSource, NewDocument document) {
@@ -293,6 +298,92 @@ public class DocumentRepository {
     }
 
     /**
+     * The READY documents of these groups - the company knowledge (withCompany) and these areas - for a list: no whole
+     * text, its length and its first {@value #LISTED_BEGINNING} characters (enough for its title). folder: only that
+     * folder and its sub-folders ("" for the documents without one), null for every folder. words: each occurs in the
+     * path or in the text's beginning, case-insensitive - a coarse cut the caller checks again against the title.
+     */
+    public List<ListedDocument> findListed(DataSource dataSource, boolean withCompany, List<Long> areaIds,
+                                           @Nullable String folder, List<String> words) {
+        StringBuilder sql = new StringBuilder("SELECT id, folder, file_name, area_id, char_length(text) AS length, "
+                + "updated_at, left(text, " + LISTED_BEGINNING + ") AS beginning FROM document WHERE status = 'READY' "
+                + "AND ((? AND area_id IS NULL) OR area_id = ANY(?))");
+        if (folder != null) {
+            sql.append(folder.isEmpty() ? " AND folder = ''" : " AND (lower(folder) = ? OR starts_with(lower(folder), ?))");
+        }
+        for (int i = 0; i < words.size(); i++) {
+            sql.append(" AND (strpos(lower(folder || '/' || file_name), ?) > 0 OR strpos(lower(left(text, ")
+                    .append(LISTED_BEGINNING).append(")), ?) > 0)");
+        }
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql.toString())) {
+            int index = 1;
+            statement.setBoolean(index++, withCompany);
+            statement.setArray(index++, connection.createArrayOf("bigint", areaIds.toArray()));
+            if (folder != null && !folder.isEmpty()) {
+                statement.setString(index++, folder.toLowerCase(Locale.ROOT));
+                statement.setString(index++, folder.toLowerCase(Locale.ROOT) + "/");
+            }
+            for (String word : words) {
+                statement.setString(index++, word.toLowerCase(Locale.ROOT));
+                statement.setString(index++, word.toLowerCase(Locale.ROOT));
+            }
+            List<ListedDocument> listed = new ArrayList<>();
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    listed.add(new ListedDocument(result.getLong("id"), result.getString("folder"),
+                            result.getString("file_name"), result.getObject("area_id", Long.class),
+                            result.getInt("length"), result.getTimestamp("updated_at").toInstant(),
+                            result.getString("beginning")));
+                }
+            }
+            return listed;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not list the documents", e);
+        }
+    }
+
+    /** How many READY documents each group holds: by area id, the company knowledge under null. */
+    public Map<Long, Integer> countListed(DataSource dataSource, boolean withCompany, List<Long> areaIds) {
+        String sql = "SELECT area_id, count(*) FROM document WHERE status = 'READY' "
+                + "AND ((? AND area_id IS NULL) OR area_id = ANY(?)) GROUP BY area_id";
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setBoolean(1, withCompany);
+            statement.setArray(2, connection.createArrayOf("bigint", areaIds.toArray()));
+            Map<Long, Integer> counts = new HashMap<>();
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    counts.put(result.getObject(1, Long.class), result.getInt(2));
+                }
+            }
+            return counts;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not count the documents", e);
+        }
+    }
+
+    /**
+     * The top folders of a group's READY documents (null: the company knowledge) with how many documents each holds,
+     * sub-folders included, by name; "" for the documents without a folder.
+     */
+    public List<FolderCount> countByTopFolder(DataSource dataSource, @Nullable Long areaId) {
+        String sql = "SELECT split_part(folder, '/', 1) AS top, count(*) FROM document WHERE status = 'READY' "
+                + "AND area_id IS NOT DISTINCT FROM ? GROUP BY top ORDER BY lower(split_part(folder, '/', 1))";
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, areaId, Types.BIGINT);
+            List<FolderCount> counts = new ArrayList<>();
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    counts.add(new FolderCount(result.getString(1), result.getInt(2)));
+                }
+            }
+            return counts;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not count the documents", e);
+        }
+    }
+
+    /**
      * The image model's reading replaces the text - the images are read, it is embedded like any other from now on.
      * Only while the document is still the one that was read (readHash): false when a new version replaced it meanwhile.
      */
@@ -410,5 +501,17 @@ public class DocumentRepository {
 
     /** What an upsert stored; inserted false: an existing document was replaced. */
     public record Upserted(Document document, boolean inserted) {
+    }
+
+    /** A document as a list shows it: length in characters, the beginning of its text for its title. */
+    public record ListedDocument(Long id, String folder, String fileName, @Nullable Long areaId, int length,
+                                 Instant updatedAt, String beginning) {
+        public String path() {
+            return folder.isEmpty() ? fileName : folder + "/" + fileName;
+        }
+    }
+
+    /** A top folder ("" for none) and how many documents it holds. */
+    public record FolderCount(String folder, int documents) {
     }
 }

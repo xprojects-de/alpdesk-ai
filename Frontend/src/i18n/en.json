@@ -1409,7 +1409,7 @@
     "remove": "Remove",
     "regenerate": "Renew",
     "generate": "Create key",
-    "hint": "With an MCP key Claude Code, claude.ai, Claude Desktop, Cowork, GitHub Copilot or other MCP clients ask your company's assistant, or search and read the company's documents themselves - the company knowledge and the key's areas, never a list of the documents. Create a key per purpose or circle of people and hand it on deliberately. The default model of the assistant settings answers the questions.",
+    "hint": "With an MCP key Claude Code, claude.ai, Claude Desktop, Cowork, GitHub Copilot or other MCP clients ask your company's assistant, or list, search and read the company's documents themselves - the company knowledge and the key's areas, never a download. Create a key per purpose or circle of people and hand it on deliberately. The default model of the assistant settings answers the questions.",
     "created": {
       "title": "New MCP key \"{{name}}\" - visible only now",
       "claudeCode": "Set up in Claude Code"

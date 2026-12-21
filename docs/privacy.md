@@ -134,7 +134,8 @@ Every model call sends data to the provider of the model in use:
   client using that key, in the server's instructions and its tool descriptions.
 - **A search through the MCP server** (`search_knowledge`, `read_document`) sends the passages found and the parts of
   documents read - with the documents' paths and ids - to that MCP client, from the company knowledge and the areas
-  of the MCP key it was asked with. The client's own model reads them: with claude.ai, Claude Desktop or Cowork they reach
+  of the MCP key it was asked with. Its list (`list_documents`) sends the paths, titles (a document's first line),
+  ids, lengths and dates of the last change of those documents, and the names of the key's areas. The client's own model reads them: with claude.ai, Claude Desktop or Cowork they reach
   Anthropic under the plan of whoever added the connector. Only the search query is embedded (by the tenant's
   embedding model); nothing of it is stored but the usage.
 - **Connected software passed through to an MCP client** (a connection switched "Direkt an MCP-Clients", given to

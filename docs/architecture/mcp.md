@@ -11,11 +11,12 @@ MCP** (decided 7 October 2026, https://docs.micronaut.io/5.2.x/mcp/): `micronaut
 
 ## The tenant's MCP server
 
-**What it is**: a user of the tenant who sees no list of documents. It asks the assistant and gets its answers with
+**What it is**: a user of the tenant who downloads no documents. It asks the assistant and gets its answers with
 their sources (file names); an answer may quote what the assistant read, since 10 October 2026 also longer parts of a
 document (`read_document`, [ai-features.md](ai-features.md) "Reading on in a document": a how-to's whole example for
 Claude Code). Since 24 October 2026 it also searches and reads itself (`search_knowledge`, `read_document` - "Searching
-the knowledge" below): passages and parts of the documents it finds, still never a list of documents or a download.
+the knowledge" below): passages and parts of the documents it finds; since 21 December 2026 also the list of the
+documents it finds (`list_documents`: path, title, id, length, last change) - still never a download.
 Its answers and searches draw on the company
 knowledge and the knowledge areas of the MCP key it is asked with ([ai-features.md](ai-features.md) "Knowledge
 areas"), and - where the key may (off by default) - on the web ([ai-features.md](ai-features.md) "Web search"; the
@@ -238,7 +239,7 @@ with it: Claude Code reaches the assistant through MCP, and any model that calls
      "headers": {"Authorization": "Bearer ${MUSTER_AI_MCP_KEY}"}}}}
    ```
 3. **Check it**: `claude mcp list` shows `muster-ai ... ✔ Connected`; in Claude Code `/mcp` lists its tools
-   (`ask_assistant`, `search_knowledge`, `read_document`, `list_templates` and the task tools). "Failed to connect" with 401: the key is wrong or was replaced; with a
+   (`ask_assistant`, `search_knowledge`, `read_document`, `list_documents`, `list_templates` and the task tools). "Failed to connect" with 401: the key is wrong or was replaced; with a
    connection error: the address (and for HTTPS the certificate) is not reachable from that machine.
 4. **Use it**: Claude Code calls the tools when the company's knowledge helps - ask for it to be sure ("Frag Muster AI:
    ..."), name a template ("... mit der Vorlage Nachschlagen"), or let it send files ("Lass Muster AI src/Main.java gegen
@@ -257,7 +258,7 @@ Decided 24 October 2026 (roadmap point 37, step 1): the client's model - Claude 
 searches the company knowledge and reads on itself, and answers from what it read. A strong client model then does the
 thinking, and no second model answers behind it (no second cost, less waiting); `ask_assistant` stays for a template's
 answer, files to check against the company's rules, and what needs the connected software. Both tools are always
-offered with the MCP key (decided: no switch) and find exactly what `ask_assistant` finds - the company knowledge and
+offered with the MCP key (decided: no switch; `list_documents` too) and find exactly what `ask_assistant` finds - the company knowledge and
 the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMcpKey`). `services.mcp.KnowledgeMcpTools`:
 
 - **`search_knowledge(query)`**: `KnowledgeSearch` with the tenant's number of results (its assistant settings, like
@@ -274,9 +275,37 @@ the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMc
   chat's `ReadDocumentTool.part`. Unknown, deleted, moved out of the key's areas, waiting to be embedded again,
   another tenant's: all the same "not found" - the server tells no document it does not find from one that does not
   exist. A negative offset is a tool error, one beyond the end is answered with the document's length.
-- **The descriptions** (with the tenant's brand) and the server's instructions point the client to these two for facts
-  and to `ask_assistant` for templates, files and the connected software (decided: search first).
-- Tests: `controller/mcp/McpKnowledgeSpec`; the smoke test searches the uploaded DOCX and reads it by its id.
+- **`list_documents(filter?, area?, folder?, page?)`** (decided 21 December 2026): a search finds passages, not an
+  overview - the client's model could not see what the knowledge holds. The list shows exactly what `search_knowledge`
+  finds for the key (READY documents only, so `read_document` reads every id listed), each group apart and never
+  merged: "Company knowledge" first, then `Area "<name>"` by name. One line per document: `- "<path>" – <title>
+  (document <id>, <n> characters, updated <date>)` - the length in characters (not the file size) tells the model
+  whether `read_document` returns it whole (up to 12,000) or in parts; the date in `app.timezone`. **The title is the
+  indexer's** (`DocumentIndexer.title`, the same rule that heads every chunk - first line with a letter or a digit,
+  without markup, at most 120 characters), computed from the first 2,000 characters of the stored text
+  (`DocumentRepository.findListed`): not stored, no migration, and not parsed out of the chunks (a path may contain
+  " – "); a last line cut off by the 2,000 is left out, so a cut line never becomes the title. Without a title: the
+  path alone. **No model is called** - deliberately not tied to roadmap point 49's summaries per document (decided 21
+  December 2026: the list is useful without them, and a summary would cost a model call per document version).
+  - `filter`: words that each occur in the path or the title, ignoring case. SQL cuts coarsely (each word in the path or
+    the text's first 2,000 characters), Java checks again against the computed title - the title exists only there.
+  - `area`: one group, an area of the key by its name (or its label as listed) or "Company knowledge". An unknown name
+    and an area the key is not assigned to answer the same tool error, naming the groups the key can list.
+  - `folder`: a folder with its sub-folders (ignoring case), `(no folder)` for the documents without one.
+  - **Paging**: 200 documents a page over the whole list; the answer ends with "Page 1 of n - call again with page 2".
+    A page beyond the end is said ("There are only n pages"), one below 1 is a tool error (not an integer: the SDK
+    refuses it against the schema). The page is cut in Java after the filter: a filter or folder loads the matching
+    rows of the key's groups (id, path, length, date, 2,000 characters each), a tenant with several thousand documents
+    means a scan of its table and a few MB for a filter that matches almost everything - no index, none needed today.
+  - **A large group** (more than 200 documents, no `filter` and no `folder`): its top folders with their counts
+    (`(no folder)` for documents without one - pushed documents often have none) and a hint to list one with `folder`
+    or narrow down with `filter`, instead of the documents. Up to 200 it lists them.
+  - The answer ends with one sentence pointing to `read_document` (by id) and `search_knowledge`.
+- **The descriptions** (with the tenant's brand) and the server's instructions point the client to search and read for
+  facts, to `list_documents` for which documents there are, and to `ask_assistant` for templates, files and the
+  connected software (decided: search first).
+- Tests: `controller/mcp/McpKnowledgeSpec`, `controller/mcp/McpDocumentListSpec`; the smoke test searches the uploaded
+  DOCX, lists it with its id and reads it by its id.
 
 ### Connecting claude.ai and Cowork
 

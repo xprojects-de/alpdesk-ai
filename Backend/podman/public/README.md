@@ -46,7 +46,7 @@ take the release that follows without being set up again.
 - **Connected to the company's software.** The client software uses the API at `/api/v1` with the tenant's API key
   (documented at `/swagger` of an installation). The chat can call the tools of the company's software over MCP -
   reading ones directly, changing ones only after the user's decision. Through the tenant's own MCP server Claude
-  Code, claude.ai, Claude Desktop, Cowork or Copilot ask the assistant or search and read the company's documents
+  Code, claude.ai, Claude Desktop, Cowork or Copilot ask the assistant or list, search and read the company's documents
   themselves - with MCP keys the tenant admin creates, each with its own knowledge areas, connected software and web
   search; claude.ai and Cowork take the server as a custom connector with the key as a request header. A connected
   software switched "Directly to MCP clients" ("Direkt an MCP-Clients") reaches them directly: its reading tools and
@@ -755,7 +755,8 @@ that topic released it. With a WAM proxy and its groups header, access is given 
    own internal address** - the app's container name and port, e.g. `http://alpdesk-ai:19100/mcp`, with that host in
    `APP_AI_PLAIN_HTTP_HOSTS` (a loopback or private address is refused otherwise) - not the public address: that runs
    through the WAM proxy, which would ask the MCP call to sign in (the key is the sign-in at `/mcp`). Name each
-   connection after its topic; turn on `search_knowledge` and `read_document` - `ask_assistant` only for a topic with
+   connection after its topic; turn on `search_knowledge` and `read_document` (`list_documents` too, if the people
+   ask which documents a topic holds) - `ask_assistant` only for a topic with
    logic of its own (its own instructions or connected software: two models per question, slower, costing at both).
    The user groups: one per directory group, its WAM group, its level per topic. The answer source "documents first".
    The reranker belongs to the topics, not to the general chat. After a topic changed its key's description,
@@ -852,7 +853,7 @@ nowhere else), under the rules for connected software's addresses.
 `task` and `run`). The agent may trust it as far as it trusts the installation - it comes with the connection's key.
 
 **The way back**: the agent reaches the companies' knowledge over their `/mcp` (`search_knowledge`, `read_document`,
-`ask_assistant`) or `/a2a` with MCP keys kept as its secrets. **The engine never asks the company it answers for** - a
+`list_documents`, `ask_assistant`) or `/a2a` with MCP keys kept as its secrets. **The engine never asks the company it answers for** - a
 loop that ends only at the timeouts (the log warns "Possible loop").
 
 **Examples** of what stands behind the address - the company's choice: (1) a workflow engine of its own, a container
