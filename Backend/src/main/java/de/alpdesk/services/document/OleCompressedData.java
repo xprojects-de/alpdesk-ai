@@ -36,13 +36,17 @@ final class OleCompressedData {
     private OleCompressedData() {
     }
 
-    /** 400 when the zlib streams of an OLE2 file unpack into more than the limit together; any other file passes. */
+    /**
+     * 400 when the zlib streams of an OLE2 file unpack into more than the limit together, or its streams are longer
+     * than the file could hold ({@link #requireOwnStreams}); any other file passes.
+     */
     static void requireModest(byte[] content) {
         if (FileMagic.valueOf(content) != FileMagic.OLE2) {
             return;
         }
         OleCompressedData counter = new OleCompressedData();
         try (POIFSFileSystem container = new POIFSFileSystem(new ByteArrayInputStream(content))) {
+            requireOwnStreams(container.getRoot(), content.length);
             counter.countDirectory(container.getRoot());
         } catch (ServiceException e) {
             throw e;
@@ -51,6 +55,49 @@ final class OleCompressedData {
         } finally {
             counter.inflater.end();
         }
+    }
+
+    /**
+     * 400 when the streams of an OLE2 file are longer together than the file could hold. Every entry of its directory
+     * says where its stream begins, and nothing keeps thousands of entries from naming the same megabytes: read one by
+     * one - by the guard above, by POI for an Outlook message, whose every stream it keeps - a file of 50 MB would be
+     * hours of reading or gigabytes of memory. Only the declared sizes are added up; any other file passes.
+     */
+    static void requireOwnStreams(byte[] content) {
+        if (FileMagic.valueOf(content) != FileMagic.OLE2) {
+            return;
+        }
+        try (POIFSFileSystem container = new POIFSFileSystem(new ByteArrayInputStream(content))) {
+            requireOwnStreams(container.getRoot(), content.length);
+        } catch (IOException | RuntimeException e) {
+            if (e instanceof ServiceException refused) {
+                throw refused;
+            }
+            // No container that can be walked: the parser says what the file is.
+        }
+    }
+
+    /** A real file's streams are no longer together than the file - twice its length leaves room for any writer. */
+    private static void requireOwnStreams(DirectoryEntry root, long fileLength) {
+        if (declaredBytes(root, 2 * fileLength) > 2 * fileLength) {
+            throw ServiceException.badRequest("document.unreadable", "The document could not be read");
+        }
+    }
+
+    /**
+     * The sizes the directory's streams declare, added up - no further than just beyond the limit. A negative size
+     * counts as none: it would take from the sum what other entries add.
+     */
+    private static long declaredBytes(DirectoryEntry directory, long limit) {
+        long bytes = 0;
+        for (Entry entry : directory) {
+            bytes += entry instanceof DirectoryEntry inner ? declaredBytes(inner, limit - bytes)
+                    : entry instanceof DocumentEntry document ? Math.max(0, document.getSize()) : 0;
+            if (bytes > limit) {
+                break;
+            }
+        }
+        return bytes;
     }
 
     private void countDirectory(DirectoryEntry directory) throws IOException {

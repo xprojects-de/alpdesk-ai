@@ -71,6 +71,19 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - A model on Amazon Bedrock without Bedrock's prompt caching (Qwen, Llama, Mistral, ...) refused every question in
   the chat, and the message blamed the key: the request asked Bedrock to cache the prompt, which these models do not
   know. With the new switch off they answer.
+- A knowledge source no longer stops at one file: an Office file with a part packed in an unusual way failed every
+  run at that file, so the files after it were never read. Such a file is now refused like any unreadable document,
+  and the run goes on.
+- A mail whose text or attachment name carries a character the database does not store (U+0000) is read without it.
+
+### Security
+
+- A second image library is no longer part of the application - images are read by Java's own readers alone. A BMP
+  or TIFF of a few bytes could make that library ask for 2 GB of memory and so end the application - through any
+  image upload in the chat.
+- Three kinds of files that cost far more than their size are refused before they are read: an old Office file or
+  Outlook message whose parts all point at the same data, a mail made of more than 100,000 empty parts, and a
+  `list_documents` filter of more than 200 characters.
 
 ## [2.0.1] - 2026-12-08
 

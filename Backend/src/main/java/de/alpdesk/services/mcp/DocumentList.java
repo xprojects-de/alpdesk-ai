@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * The MCP server's list of the documents a key finds (list_documents, docs/architecture/mcp.md "Searching the
@@ -48,6 +49,8 @@ public class DocumentList {
      * nearly every text would load a large knowledge at once.
      */
     static final int MAX_FILTERED = 5_000;
+    /** A filter is a few words: each one is a condition of the statement, read against every document's beginning. */
+    static final int MAX_FILTER_LENGTH = 200;
     static final String COMPANY_KNOWLEDGE = "Company knowledge";
     /** How the folder overview names the documents without a folder - and how the folder argument asks for them. */
     static final String NO_FOLDER = "(no folder)";
@@ -89,6 +92,10 @@ public class DocumentList {
             groups = List.of(chosen);
         }
         DataSource dataSource = databases.dataSource(tenant.databaseName());
+        if (request.filter() != null && request.filter().length() > MAX_FILTER_LENGTH) {
+            return new Answer("The filter is too long - a few words of at most " + MAX_FILTER_LENGTH
+                    + " characters together.", true, false);
+        }
         List<String> words = words(request.filter());
         String folder = folder(request.folder());
         boolean narrowed = !words.isEmpty() || folder != null;
@@ -96,7 +103,7 @@ public class DocumentList {
         List<Group> listed = groups.stream().filter(group -> !overviews.contains(group)).toList();
         List<ListedDocument> found = listed.isEmpty() ? List.of() : documents.findListed(dataSource,
                 hasCompany(listed), areaIds(listed), folder, words, MAX_FILTERED + 1);
-        if (found.size() > MAX_FILTERED) {
+        if (!words.isEmpty() && found.size() > MAX_FILTERED) {
             return new Answer("More than " + number(MAX_FILTERED) + " documents have \"" + String.join(" ", words)
                     + "\" in their path or at the start of their text - too many to list. Narrow the filter: add a "
                     + "word, or name a folder or an area.", false, false);
@@ -146,7 +153,7 @@ public class DocumentList {
         if (filter == null || filter.isBlank()) {
             return List.of();
         }
-        return List.of(filter.strip().toLowerCase(Locale.ROOT).split("\\s+"));
+        return Stream.of(filter.strip().toLowerCase(Locale.ROOT).split("\\s+")).distinct().toList();
     }
 
     /** The folder asked for without slashes around it; "" for the documents without one; null for every folder. */

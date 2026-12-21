@@ -18,6 +18,7 @@ public final class MailText {
 
     /** Where a mail's text would be, when it could not be decoded. */
     static final String UNREADABLE_TEXT = "(the text could not be read)";
+    private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
     private static final Pattern BLOCK_START = Pattern.compile("(?i)<(script|style)\\b");
     private static final Pattern SCRIPT_END = Pattern.compile("(?i)</script\\s*>");
     private static final Pattern STYLE_END = Pattern.compile("(?i)</style\\s*>");
@@ -88,9 +89,12 @@ public final class MailText {
         }
     }
 
-    /** The whole text, ending with one line break. */
+    /**
+     * The whole text, ending with one line break. A mail may carry the character U+0000 (quoted-printable "=00"),
+     * which the database stores in no text: replaced, as Tika does for every other document.
+     */
     public String text() {
-        return text.toString().strip().concat("\n");
+        return text.toString().replace('\u0000', '\uFFFD').strip().concat("\n");
     }
 
     /** An address as people read it: "Jürgen Müller <j.mueller@example.com>", the name alone or the address alone. */
@@ -102,9 +106,12 @@ public final class MailText {
         return named ? name.strip() + " <" + email.strip() + ">" : email.strip();
     }
 
-    /** A file name as a mail carries it, without folders - empty when nothing is left of it. */
+    /**
+     * A file name as a mail carries it, without folders and control characters (an encoded name may hold a line break
+     * or U+0000, which no database text takes) - empty when nothing is left of it.
+     */
     public static String withoutFolders(String name) {
-        return name.replace('/', '_').replace('\\', '_').strip();
+        return CONTROL.matcher(name.replace('/', '_').replace('\\', '_')).replaceAll("_").strip();
     }
 
     /**

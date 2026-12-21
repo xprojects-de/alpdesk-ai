@@ -245,7 +245,12 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   `document.partTooLarge` for a part of more than 200 MB (`MAX_PART_BYTES`; DOCX and PPTX are read as a stream and
   were never affected) or for all parts together of more than 500 MB (`MAX_PARTS_BYTES` - many parts just below the
   limit of one would keep a thread unpacking for minutes), 400 `document.tooManyParts` for more than 10,000 parts
-  (`MAX_PARTS`; a presentation of hundreds of slides has a few thousand) - security review 12 November 2026.
+  (`MAX_PARTS`; a presentation of hundreds of slides has a few thousand) - security review 12 November 2026. A
+  part packed otherwise than stored or deflated is 400 `document.unreadable` before it is opened (security review
+  21 December 2026): the archive library knows zstd, needs a library we do not ship for it and fails with a
+  `NoClassDefFoundError` - an error nothing caught, which ended a knowledge source's run at that file every time. For
+  the same reason `DocumentTextExtractor` turns a parser's `LinkageError` or `StackOverflowError` into
+  `document.unreadable`: what a file's content causes in a parser is the file's fault, never the run's.
 - **The old binary Office formats** (DOC, XLS, PPT - 21 December 2026) are OLE2 containers, no ZIP archives: their
   text is bounded by the 50 MB of the file and the text's limit, and what POI reads into memory record by record by
   its own per-record limits (at most 200 MB for one allocation, most far lower; POI's global `IOUtils` override is
@@ -257,7 +262,11 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   `document.partTooLarge` above 500 MB together (`MAX_PARTS_BYTES`, a crafted PPT of 600 KB refused in about a
   second), 400 `document.tooManyParts` for more than 10,000 starts of such a stream (each costs an inflater call -
   50 MB of nothing but zlib headers kept a thread busy for 2.5 minutes before; real files have a few thousand at
-  most, 50 MB of random data about 3,000). A file's macros are neither run nor read (Tika's `extractMacros` is off,
+  most, 50 MB of random data about 3,000). Before that the sizes its directory's streams declare are added up
+  (`OleCompressedData.requireOwnStreams`, also for a `.msg`): more than twice the file's length is 400
+  `document.unreadable` - nothing keeps thousands of entries from naming the same sectors, POI looks for loops in one
+  stream only, and such a file of 50 MB was hours of reading for the guard or gigabytes kept by POI's reader of an
+  Outlook message (security review 21 December 2026). A file's macros are neither run nor read (Tika's `extractMacros` is off,
   and embedded parts are not parsed).
 - **Mails** (`.eml` - `message/rfc822`, Outlook's `.msg` - `application/vnd.ms-outlook`; decided 21 December 2026,
   allowed like any other type, no switch per tenant) are read by `services.document.MailDocument`, not by Tika's mail
@@ -275,7 +284,11 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   paragraph, block, item, row or heading ends, entities decoded; every step linear in the length; parts inside parts
   are followed `MimeMail.MAX_NESTING` (20) levels deep and left out below, with the note "(the text could not be
   read)" if no text was found above - thousands of nested multiparts cost the mail library minutes and then the
-  stack, and anyone can send or upload a mail) -, and, for a
+  stack, and anyone can send or upload a mail; an `.eml` with more than 100,000 lines that may be a boundary - they
+  start with "--" - is 400 `document.tooManyParts` before it is parsed, `MailDocument.MAX_BOUNDARY_LINES`: the mail
+  library reads every part of a multipart at once and keeps about 300 bytes for each, however empty; the character
+  U+0000, which a quoted-printable text may carry and no database text takes, becomes U+FFFD as in every document
+  Tika reads, and a control character in an attachment's name "_" - security review 21 December 2026) -, and, for a
   document, one line naming the **attachments, which are not read**: "Attachments: a.pdf, b.xlsx - not read" (no line
   when there are none). A mail forwarded as an attachment is such an attachment - named (its file name, or its subject
   as `<subject>.eml` / `.msg`), its text not part of the document; a part embedded in an HTML text (a signature's logo:
@@ -426,7 +439,10 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
 - **TIFF** (`.tif`, `.tiff`, `image/tiff`; decided 21 December 2026 - a tenant's document archive files its scans and
   faxes so) is an image like the others - allowed only with the image model, refused (409) without it - and read
   **page by page** like a scanned PDF: Java's ImageIO reads TIFF (baseline, LZW, PackBits, Deflate, CCITT G3/G4, JPEG
-  - no new dependency), `DocumentImages.pages` decodes one page at a time, and the reading is joined as "--- Page n
+  - no new dependency; **Java's own readers are the only ones in the jar**: jai-imageio, which Tika's image module
+  brings, is excluded in `build.gradle` - it registers readers of its own for TIFF and BMP, which of two the registry
+  gives first changes from start to start, and those allocate what a file declares its compressed data to be, 2 GB
+  for a BMP of 60 bytes - security review 21 December 2026), `DocumentImages.pages` decodes one page at a time, and the reading is joined as "--- Page n
   ---" per page, at most 200 pages (`MAX_READ_PAGES`); the pages after them are named in one closing line, "--- Pages
   201 to 350 not read: a document is read up to page 200 ---". A TIFF of **one page reads like any image**, without a
   page marker - the marker would tell nothing. A page that cannot be decoded (a compression Java does not read - JBIG,

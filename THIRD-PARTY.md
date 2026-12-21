@@ -64,7 +64,7 @@ Most of the stack. Apache-2.0 asks for the license and the NOTICE contents to be
 | `com.google.protobuf:protobuf-java` | BSD-3-Clause | The A2A SDK's wire format (generated from the specification's protobuf) |
 | `com.vladsch.flexmark:*` | BSD-2-Clause | Markdown |
 | `org.commonmark:commonmark`, `commonmark-ext-gfm-tables`, `commonmark-ext-gfm-strikethrough` | BSD-2-Clause | Markdown for Tika's parsers |
-| `com.adobe.xmp:xmpcore`, `org.ow2.asm:asm`, `com.github.virtuald:curvesapi`, `org.tallison:jmatio`, `com.github.jai-imageio:jai-imageio-core` | BSD-3-Clause | Dependencies of Tika and POI |
+| `com.adobe.xmp:xmpcore`, `org.ow2.asm:asm`, `com.github.virtuald:curvesapi`, `org.tallison:jmatio` | BSD-3-Clause | Dependencies of Tika and POI |
 | `jakarta.activation:jakarta.activation-api`, `org.eclipse.angus:angus-activation` | EDL-1.0 (BSD-3-Clause) | Jakarta Activation |
 
 ### Weak copyleft and dual licenses

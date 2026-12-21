@@ -182,6 +182,59 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
         "md"                          || ["Arbeitszeit/Überstunden.md", "Technik/anlage.md"]
     }
 
+    def "a filter and a folder only narrow what the key finds - never another area's documents"() {
+        given: "the same word and the same folder in the company knowledge, the key's area and another area"
+        def setup = knowledgeTenant()
+        def workshop = area(setup, "Werkstatt")
+        def office = area(setup, "Büro")
+        stored(setup, "Regeln", "firma.txt", "Wartung der Firma")
+        stored(setup, "Regeln", "werkstatt.txt", "Wartung der Drehbank", workshop)
+        stored(setup, "Regeln", "buero.txt", "Wartung des Druckers", office)
+        def workshopKey = mcpKey(setup, [workshop])
+
+        expect:
+        paths(text(workshopKey, arguments)) == ["Regeln/firma.txt", "Regeln/werkstatt.txt"]
+        paths(text(setup.key, arguments)) == ["Regeln/firma.txt"]
+
+        where:
+        arguments << [[filter: "wartung"], [folder: "Regeln"], [filter: "wartung regeln", folder: "regeln"]]
+    }
+
+    def "a filter is a few words - a longer one is refused, a word given twice counts once"() {
+        given:
+        def setup = knowledgeTenant()
+        stored(setup, "", "a.txt", "Wartung")
+
+        when:
+        def tooLong = tool(setup.key, "list_documents", [filter: "wartung " * 30])
+
+        then:
+        tooLong.isError
+        tooLong.content[0].text == "The filter is too long - a few words of at most 200 characters together."
+        paths(text(setup.key, [filter: "wartung Wartung wartung"])) == ["a.txt"]
+    }
+
+    def "a folder of more documents than a filter may load is listed in pages - the limit is the filter's alone"() {
+        given:
+        def setup = knowledgeTenant()
+        dataSource(setup).connection.withCloseable { connection ->
+            connection.createStatement().withCloseable { statement ->
+                statement.execute("""INSERT INTO document (file_name, folder, content_type, size_bytes, text,
+                        reads_images, status, origin, content_hash, chunk_count, created_at, updated_at)
+                        SELECT 'p-' || n || '.txt', 'Archiv', 'text/plain', 9, 'Protokoll', FALSE, 'READY', 'UPLOAD',
+                        'hash-' || n, 1, now(), now()
+                        FROM generate_series(1, ${DocumentList.MAX_FILTERED + 1}) AS n""".toString())
+            }
+        }
+
+        when:
+        def first = text(setup.key, [folder: "Archiv"])
+
+        then:
+        paths(first).size() == 200
+        first.contains("Page 1 of 26 - call again with page 2.")
+    }
+
     def "nothing matches: the group says so"() {
         given:
         def setup = knowledgeTenant()

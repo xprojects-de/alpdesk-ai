@@ -2,6 +2,7 @@ package de.alpdesk.services.document;
 
 import de.alpdesk.mail.MailText;
 import de.alpdesk.mail.MimeMail;
+import de.alpdesk.services.common.ServiceException;
 import io.micronaut.core.annotation.Nullable;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Part;
@@ -25,6 +26,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
@@ -48,6 +50,7 @@ final class MailDocument {
     private static final Set<String> ENCRYPTED = Set.of("application/pkcs7-mime", "application/x-pkcs7-mime");
     /** Outlook's message class of an S/MIME mail - an encrypted one, or a signed one whose text is in its attachment. */
     private static final String SMIME_CLASS = "ipm.note.smime";
+    static final int MAX_BOUNDARY_LINES = 100_000;
     private static final int TO = 1;
     private static final int CC = 2;
 
@@ -64,6 +67,7 @@ final class MailDocument {
      * copied nor decoded to be named.
      */
     private static String eml(byte[] content) throws MessagingException, IOException {
+        requireFewParts(content);
         MimeMessage message = new MimeMessage(Session.getInstance(new Properties()), new SharedByteArrayInputStream(content));
         if (isAnyOf(message, ENCRYPTED)) {
             return "";
@@ -76,6 +80,21 @@ final class MailDocument {
         });
         text.attachmentsNotRead(attachments);
         return text.text().strip();
+    }
+
+    /**
+     * The mail library reads every part of a multipart at once and keeps about 300 bytes for each, however empty: a
+     * mail of 50 MB made of nothing but boundary lines would take gigabytes. The lines that may be one - they start
+     * with "--" - are counted before anything is parsed; a real mail has a few hundred at most.
+     */
+    private static void requireFewParts(byte[] content) {
+        int lines = 0;
+        for (int i = 0; i < content.length - 2; i++) {
+            if (content[i] == '\n' && content[i + 1] == '-' && content[i + 2] == '-' && ++lines > MAX_BOUNDARY_LINES) {
+                throw ServiceException.badRequest("document.tooManyParts", "The document has more than "
+                        + MAX_BOUNDARY_LINES + " parts", Map.of("max", String.valueOf(MAX_BOUNDARY_LINES)));
+            }
+        }
     }
 
     private static boolean isAnyOf(Part part, Set<String> types) throws MessagingException {
@@ -93,6 +112,7 @@ final class MailDocument {
      * not compressed - so a mail of 50 MB takes about three times that for a moment.
      */
     private static String msg(byte[] content) throws IOException, ChunkNotFoundException {
+        OleCompressedData.requireOwnStreams(content);
         MAPIMessage message = new MAPIMessage(new ByteArrayInputStream(content));
         message.setReturnNullOnMissingChunk(true);
         String body = message.getTextBody();

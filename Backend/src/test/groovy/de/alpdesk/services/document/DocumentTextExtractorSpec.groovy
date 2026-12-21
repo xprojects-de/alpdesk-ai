@@ -292,6 +292,50 @@ class DocumentTextExtractorSpec extends Specification {
         extractor.extract("schulung.ppt", OldOffice.pptWithDrawing(10L * 1024 * 1024)).text().contains("Schulung")
     }
 
+    def "an OLE2 file whose streams all name the same megabyte is refused before any of them is read"() {
+        given: "300 streams that share the sectors of one: 300 MB to read out of a file of 2.5 MB"
+        def container = new POIFSFileSystem()
+        container.createDocument(new ByteArrayInputStream(new byte[1024 * 1024]), "big")
+        300.times { container.createDocument(new ByteArrayInputStream(new byte[5000]), "s${it}") }
+        def out = new ByteArrayOutputStream()
+        container.writeFilesystem(out)
+        def file = out.toByteArray()
+        def big = directoryEntry(file, "big")
+        300.times {
+            System.arraycopy(file, big + 116, file, directoryEntry(file, "s${it}") + 116, 12)
+        }
+
+        when:
+        extractor.text("bericht.doc", "application/msword", file)
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.unreadable"
+    }
+
+    def "an Office file with a part packed in a way only a further library unpacks is refused - no error nobody expects"() {
+        given: "an ODT whose content is marked as packed with zstd"
+        def out = new ByteArrayOutputStream()
+        new ZipOutputStream(out).withCloseable { zip ->
+            zip.putNextEntry(new ZipEntry("mimetype"))
+            zip.write("application/vnd.oasis.opendocument.text".bytes)
+            zip.putNextEntry(new ZipEntry("content.xml"))
+            zip.write("<office:document-content/>".bytes)
+        }
+        def file = out.toByteArray()
+        def local = lastIndexOf(file, [0x50, 0x4B, 0x03, 0x04] as byte[])
+        def central = lastIndexOf(file, [0x50, 0x4B, 0x01, 0x02] as byte[])
+        file[local + 8] = 93
+        file[central + 10] = 93
+
+        when:
+        extractor.text("bericht.odt", "application/vnd.oasis.opendocument.text", file)
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.unreadable"
+    }
+
     def "an OLE2 file full of what looks like compressed data is refused at once - not tried for minutes"() {
         given: "50 MB of zlib headers: every one would cost a call of the inflater"
         def fake = new byte[50 * 1024 * 1024]
@@ -360,6 +404,26 @@ class DocumentTextExtractorSpec extends Specification {
         then:
         def e = thrown(ServiceException)
         e.status() == HttpStatus.BAD_REQUEST
+    }
+
+    /** Where the directory entry of this name begins in an OLE2 file - its name is its first bytes, in UTF-16. */
+    private static int directoryEntry(byte[] file, String name) {
+        def entry = (name + "\u0000").getBytes("UTF-16LE")
+        for (int at = 512; at < file.length - entry.length; at += 128) {
+            if (Arrays.equals(file, at, at + entry.length, entry, 0, entry.length)) {
+                return at
+            }
+        }
+        throw new IllegalStateException("No entry " + name)
+    }
+
+    private static int lastIndexOf(byte[] file, byte[] signature) {
+        for (int at = file.length - signature.length; at >= 0; at--) {
+            if (Arrays.equals(file, at, at + signature.length, signature, 0, signature.length)) {
+                return at
+            }
+        }
+        throw new IllegalStateException("No such signature")
     }
 
     private static byte[] bytes(String text) {
@@ -759,6 +823,39 @@ class DocumentTextExtractorSpec extends Specification {
         text.contains("(the text could not be read)")
         !text.contains("Ganz innen")
         System.currentTimeMillis() - started < 10_000
+    }
+
+    def "a mail of more parts than any real one is refused before it is parsed - each would cost memory, however empty"() {
+        given:
+        def mail = new StringBuilder("From: anna@musterfirma.example.com\r\nSubject: Viele\r\nMIME-Version: 1.0\r\n"
+                + "Content-Type: multipart/mixed; boundary=b\r\n\r\n")
+        (MailDocument.MAX_BOUNDARY_LINES + 1).times { mail << "--b\r\n\r\n" }
+
+        when:
+        extractor.text("viele.eml", "message/rfc822", mail.toString().bytes)
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.tooManyParts"
+        e.params() == [max: "100000"]
+    }
+
+    def "a mail carrying the character no database text takes is read without it - in its text and in an attachment's name"() {
+        given:
+        def mail = ("From: anna@musterfirma.example.com\r\nSubject: Beleg\r\nMIME-Version: 1.0\r\n"
+                + "Content-Type: multipart/mixed; boundary=b\r\n\r\n"
+                + "--b\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"
+                + "Anbei=00der Beleg.\r\n"
+                + "--b\r\nContent-Type: application/pdf\r\n"
+                + "Content-Disposition: attachment; filename=\"=?utf-8?Q?beleg=00=0A1.pdf?=\"\r\n\r\nPDF\r\n--b--\r\n").bytes
+
+        when:
+        def text = extractor.extract("beleg.eml", mail).text()
+
+        then:
+        !text.contains("\u0000")
+        text.contains("Anbei\uFFFDder Beleg.")
+        text.endsWith("Attachments: beleg__1.pdf - not read")
     }
 
     def "a mail nested as real ones are keeps its text and its attachment: a forwarded message inside mixed, alternative and related"() {

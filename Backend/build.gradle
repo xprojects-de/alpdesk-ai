@@ -70,8 +70,13 @@ dependencies {
     implementation("org.apache.tika:tika-core:4.2.0")
     // Without junrar (RAR archives, not among the allowed types): the only library under a license that is not open
     // source (THIRD-PARTY.md). Tika then reads no RAR - nothing else changes.
+    // Without jai-imageio: it registers image readers of its own for TIFF and BMP beside Java's, which of the two
+    // reads an image changes from start to start, and its readers allocate what a file declares its compressed data
+    // to be - 2 GB for a BMP of 60 bytes (services.document.DocumentImages reads images with Java's ImageIO). Nothing
+    // of Tika refers to it; the formats it adds (PCX, PNM, WBMP, raw) are not among the allowed types.
     implementation("org.apache.tika:tika-parsers-standard-package:4.2.0") {
         exclude(group: "com.github.junrar", module: "junrar")
+        exclude(group: "com.github.jai-imageio", module: "jai-imageio-core")
     }
     // Files the chat's model creates (services.chat.FileRenderer): Markdown parsed by flexmark, DOCX and XLSX written
     // with POI (the version Tika brings), PDF from HTML with openhtmltopdf (on PDFBox 3, like Tika), jsoup making the

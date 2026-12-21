@@ -12,6 +12,7 @@ import spock.lang.Specification
 import javax.imageio.ImageIO
 import java.awt.image.BufferedImage
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.CRC32
 
 /**
@@ -166,6 +167,36 @@ class DocumentImagesSpec extends Specification {
         DocumentImages.pages(tiff).withCloseable { it.count() } == DocumentImages.MAX_COUNTED_PAGES
     }
 
+    def "Java's own reader is the only one for an image - no library brings a second for the same type: #type"() {
+        expect: "build.gradle leaves jai-imageio out: its readers allocate what a file declares its data to be"
+        ImageIO.createImageInputStream(new ByteArrayInputStream(image)).withCloseable { input ->
+            ImageIO.getImageReaders(input).collect { it.class.name } == [reader]
+        }
+
+        where:
+        type   | image          | reader
+        "PNG"  | png(8, 8)      | "com.sun.imageio.plugins.png.PNGImageReader"
+        "BMP"  | bmp(8, 8)      | "com.sun.imageio.plugins.bmp.BMPImageReader"
+        "TIFF" | Tiffs.pages(1) | "com.sun.imageio.plugins.tiff.TIFFImageReader"
+    }
+
+    def "a BMP of a few bytes declaring 2 GB of compressed data is not given the memory it asks for"() {
+        given: "a run-length encoded BMP whose header says its data is 2 GB long - a library's reader allocates that"
+        def header = ByteBuffer.allocate(54 + 1024 + 4).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("BM".bytes).putInt(54 + 1024 + 4).putInt(0).putInt(54 + 1024)
+        header.putInt(40).putInt(4).putInt(4).putShort((short) 1).putShort((short) 8).putInt(1)
+        header.putInt(0x7FFFFFF0).putInt(0).putInt(0).putInt(0).putInt(0)
+
+        when: "read as an image - refused or read, whatever Java makes of it"
+        try {
+            DocumentImages.imageAsJpeg(header.array())
+        } catch (ServiceException ignored) {
+        }
+
+        then: "no OutOfMemoryError"
+        noExceptionThrown()
+    }
+
     def "a file of no image Java reads is refused"() {
         when:
         DocumentImages.pages("Musterfirma".getBytes("UTF-8"))
@@ -173,6 +204,12 @@ class DocumentImagesSpec extends Specification {
         then:
         def e = thrown(ServiceException)
         e.message == "The image could not be read"
+    }
+
+    private static byte[] bmp(int width, int height) {
+        def out = new ByteArrayOutputStream()
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "bmp", out)
+        out.toByteArray()
     }
 
     private static byte[] png(int width, int height) {

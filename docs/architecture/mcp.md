@@ -304,7 +304,10 @@ the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMc
     decided 21 December 2026): a word that stands in the path or text beginning of more documents - "der" in a
     large knowledge - would load over 100 MB for one call, so the answer says "More than 5,000 documents have ... -
     too many to list. Narrow the filter: add a word, or name a folder or an area." (no tool error, no hint to the
-    software); within the limit a call holds some 10 to 30 MB at most.
+    software); within the limit a call holds some 10 to 30 MB at most. The limit is the filter's alone - a `folder`
+    without one loads no text and lists however many documents it has, in pages. A filter is a few words: more than
+    200 characters are a tool error (`MAX_FILTER_LENGTH`), and a word given twice counts once - every word is a
+    condition of the statement, read against every document's beginning (security review 21 December 2026).
   - **A large group** (more than 200 documents, no `filter` and no `folder`): its top folders with their counts
     (`(no folder)` for documents without one - pushed documents often have none) and a hint to list one with `folder`
     or narrow down with `filter`, instead of the documents. Up to 200 it lists them. Of more than 200 top folders

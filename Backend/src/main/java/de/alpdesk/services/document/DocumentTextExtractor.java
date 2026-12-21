@@ -204,7 +204,9 @@ public class DocumentTextExtractor {
             parser.parse(stream, handler, metadata, outerFileOnly());
         } catch (EncryptedDocumentException e) {
             throw passwordProtected();
-        } catch (Exception e) {
+        } catch (Exception | LinkageError | StackOverflowError e) {
+            // The two errors too: a parser missing a library for what the file holds, or one led too deep by it - the
+            // file's fault, and an error nobody catches would end a knowledge source's run at this file every time.
             if (WriteLimitReachedException.isWriteLimitReached(e)) {
                 throw tooMuchText();
             }
@@ -224,7 +226,9 @@ public class DocumentTextExtractor {
         String text;
         try {
             text = MailDocument.text(type, content);
-        } catch (Exception e) {
+        } catch (ServiceException e) {
+            throw e;
+        } catch (Exception | LinkageError | StackOverflowError e) {
             // The message may quote the mail's content - only its kind goes to the log.
             LOG.warn("Mail could not be read: {}", e.getClass().getName());
             throw ServiceException.badRequest("document.unreadable", "The document could not be read");
@@ -260,10 +264,21 @@ public class DocumentTextExtractor {
             }
             long total = 0;
             for (ZipArchiveEntry part : parts) {
+                requireUsualPacking(part);
                 total += unpackedSize(zip, part, Math.min(MAX_PART_BYTES, MAX_PARTS_BYTES - total));
             }
         } catch (IOException e) {
             // No archive that can be walked: the parser says what the file is.
+        }
+    }
+
+    /**
+     * An Office file's parts are stored or deflated. The archive library also knows packings it needs a further
+     * library for (zstd) and fails without it with an error nothing expects - a part packed otherwise is no document.
+     */
+    private static void requireUsualPacking(ZipArchiveEntry part) {
+        if (part.getMethod() != ZipArchiveEntry.STORED && part.getMethod() != ZipArchiveEntry.DEFLATED) {
+            throw ServiceException.badRequest("document.unreadable", "The document could not be read");
         }
     }
 
