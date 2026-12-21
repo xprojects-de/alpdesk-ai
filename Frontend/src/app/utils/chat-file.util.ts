@@ -15,6 +15,9 @@ export const CHAT_FILE_ACCEPT = [
     ".xlsx",
     ".ods",
     ".csv",
+    ".doc",
+    ".xls",
+    ".ppt",
     ".png",
     ".jpg",
     ".jpeg",
@@ -36,7 +39,7 @@ export const CHAT_FILE_ACCEPT = [
 /** Like the backend: files per upload. */
 export const MAX_FILES_PER_UPLOAD = 10;
 
-const SPREADSHEET = /\.(xlsx|ods|csv)$|spreadsheet|csv/i;
+const SPREADSHEET = /\.(xlsx|xls|ods|csv)$|spreadsheet|ms-excel|csv/i;
 /** An archive - a connected software's tool may return one. */
 const ARCHIVE = /\.(zip|gz|tgz|tar|7z)$|^application\/(zip|gzip|x-gzip|x-tar|x-7z-compressed)$/i;
 

@@ -5,6 +5,7 @@ import de.alpdesk.repositories.tenant.TenantRepository
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.document.DocumentIndexer
+import de.alpdesk.services.document.OldOffice
 import de.alpdesk.services.tenant.TenantDatabases
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.client.HttpClient
@@ -93,6 +94,36 @@ class DocumentSpec extends Specification {
         usage[0].keySource == "OWN"
         usage[0].inputTokens == document.chunkCount * 10
         usage[0].estimated == false
+    }
+
+    def "an uploaded #kind becomes a document the chat finds"() {
+        given:
+        def tenant = api.tenant()
+        def token = userWithModel(tenant)
+        def chat = api.chatModel()
+        api.allow(tenant.id, chat)
+        api.call(token, "PUT", "/tenant/admin/provider-keys/ANTHROPIC", [apiKey: "sk-ant-own-key-1"])
+
+        when:
+        def uploaded = api.uploadFile(token, name, content) as Map
+        def document = api.awaitDocument(token, uploaded.id)
+
+        then:
+        uploaded.contentType == type
+        document.status == "READY"
+        fake.embeddings.any { embedded -> embedded.texts.any { it.contains(text) } }
+
+        when:
+        def answer = api.ask(token, [modelId: chat.id, message: question])
+
+        then:
+        answer.sources.contains(name)
+
+        where:
+        kind              | name               | content          | type                            | text                          | question
+        "Word file (DOC)" | "wartungsplan.doc" | OldOffice.doc()  | "application/msword"            | "Wärmetauscher"               | "Wann wird der Wärmetauscher gewartet?"
+        "Excel file (XLS)"| "preise.xls"       | OldOffice.xls()  | "application/vnd.ms-excel"      | "Prüfung im März"             | "Wann ist die Prüfung im März?"
+        "PowerPoint (PPT)"| "schulung.ppt"     | OldOffice.ppt()  | "application/vnd.ms-powerpoint" | "Sicherheit für den Außendienst" | "Was gilt zur Sicherheit für den Außendienst?"
     }
 
     def "without a token count from the provider the usage is estimated from the text"() {

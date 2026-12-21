@@ -4,7 +4,7 @@
     python3 -I devtools/general-chat-test/walk/make.py
 
 Standard library, plus macOS `say` and `ffmpeg` for the spoken note and the clip (left as they are when one of the two
-is missing). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
+is missing) and macOS `textutil` for the old Word file (left as it is without it). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
 the walk looks for in the answer - a file read wrongly or not at all shows at once.
 """
 import io
@@ -102,6 +102,17 @@ def copy(source, name=None):
     shutil.copyfile(source, OUT / (name or source.name))
 
 
+def old_word(name, html):
+    """An old binary Word file (.doc) - written by macOS's textutil from HTML; nothing else here writes one."""
+    if not shutil.which("textutil"):
+        print(f"textutil missing - {name} left as it is")
+        return
+    source = OUT / (name + ".html")
+    source.write_text(html, encoding="utf-8")
+    subprocess.run(["textutil", "-convert", "doc", str(source), "-output", str(OUT / name)], check=True)
+    source.unlink()
+
+
 def media():
     """The spoken note and the clip - only where `say` and `ffmpeg` are (macOS with ffmpeg installed)."""
     if not shutil.which("say") or not shutil.which("ffmpeg"):
@@ -138,6 +149,11 @@ def main():
         ["ET-1001", "Dichtung H7", 14, "R3-07"],
         ["ET-1002", "Hydraulikschlauch H7", 3, "R3-09"],
         ["ET-1003", "Sicherungsbolzen RUNDGANG-XLSX", 52, "R1-02"]]))
+    old_word("wartungsintervalle.doc",
+             "<html><head><meta charset=\"utf-8\"></head><body><h1>Wartungsintervalle der Musterfirma</h1>"
+             "<table border=\"1\"><tr><th>Bauteil</th><th>Intervall</th></tr><tr><td>Hydraulikpumpe H7</td>"
+             "<td>alle 18 Monate</td></tr><tr><td>Tragseile Kran 2</td><td>alle 6 Monate</td></tr></table>"
+             "<p>Prüfmarke RUNDGANG-DOC-18.</p></body></html>")
     text("lieferzeiten.csv", "Lieferant;Artikel;Tage\nMuster Stahl GmbH;Blech 2 mm;9\nBeispiel Hydraulik AG;"
                              "Schlauch H7;21\nProbe Normteile KG;Bolzen;4\n")
     text("geheim-gehaltsband.md",

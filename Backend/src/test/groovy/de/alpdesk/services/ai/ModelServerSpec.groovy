@@ -4,11 +4,16 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import de.alpdesk.entities.ai.AiModel
 import de.alpdesk.entities.ai.AiProvider
+import de.alpdesk.entities.ai.KeySource
 import de.alpdesk.entities.ai.ModelKind
 import de.alpdesk.entities.assistant.Creativity
 import de.alpdesk.entities.assistant.Reasoning
+import de.alpdesk.entities.tenant.SearchLanguage
+import de.alpdesk.entities.tenant.Tenant
 import de.alpdesk.logging.RecentLogAppender
 import de.alpdesk.services.common.ServiceException
+import de.alpdesk.services.document.DocumentImages
+import de.alpdesk.services.document.ScanReader
 import dev.langchain4j.data.image.Image
 import dev.langchain4j.data.message.UserMessage
 import dev.langchain4j.data.segment.TextSegment
@@ -19,6 +24,9 @@ import io.micronaut.http.HttpStatus
 import io.micronaut.serde.ObjectMapper
 import spock.lang.Specification
 
+import javax.imageio.ImageIO
+import java.awt.Color
+import java.awt.image.BufferedImage
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -521,6 +529,29 @@ class ModelServerSpec extends Specification {
         request.body.inferenceConfig.maxTokens == 100
     }
 
+    def "a scan is read by a model on Bedrock: the page goes out as a JPEG image block, its reading comes back as the text"() {
+        given: "the scan reader's way - one call in the background per image, the page as JPEG"
+        server.json("/model/firmen-modell/converse", 200, bedrockAnswer("Prüfbericht der Musterfirma: Anlage in Ordnung."))
+        def usage = Stub(UsageService) { record(*_) >> BigDecimal.ZERO }
+        def reader = new ScanReader(aiModels, usage)
+        def scan = png(400, 300)
+
+        when:
+        String text = reader.read(tenant(), model(AiProvider.BEDROCK, BEDROCK_ADDRESS),
+                new ResolvedKey(BEDROCK_KEY, KeySource.OWN), "image/png", "pruefbericht.png", scan)
+
+        then:
+        text == "Prüfbericht der Musterfirma: Anlage in Ordnung."
+        def request = server.requests.first()
+        request.path == "/model/firmen-modell/converse"
+        request.authorization.contains("/eu-central-1/bedrock/aws4_request")
+        def content = request.body.messages.first().content as List<Map>
+        content.first() == [text: "The image \"pruefbericht.png\":"]
+        content[1].image.format == "jpeg"
+        Base64.decoder.decode(content[1].image.source.bytes as String) == DocumentImages.imageAsJpeg(scan)
+        request.body.system.first().text.startsWith("You turn an image from a company's documents into text")
+    }
+
     def "Bedrock streams like Claude: thinking without a temperature, the rounds cached up to the question, cache tokens"() {
         given:
         server.bytes("/model/firmen-modell/converse-stream", "application/vnd.amazon.eventstream", bedrockStream(
@@ -893,6 +924,25 @@ class ModelServerSpec extends Specification {
     private static Map openAiReasoningChunk(String reasoning) {
         [id     : "chatcmpl-1", object: "chat.completion.chunk", created: 1, model: "firmen-modell",
          choices: [[index: 0, delta: [role: "assistant", reasoning: reasoning], finish_reason: null]]]
+    }
+
+    /** A page as a PNG: a line of text on white - what a scanner delivers, in small. */
+    private static byte[] png(int width, int height) {
+        def image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        def graphics = image.createGraphics()
+        graphics.color = Color.WHITE
+        graphics.fillRect(0, 0, width, height)
+        graphics.color = Color.BLACK
+        graphics.drawString("Prüfbericht der Musterfirma", 20, 40)
+        graphics.dispose()
+        def out = new ByteArrayOutputStream()
+        ImageIO.write(image, "png", out)
+        out.toByteArray()
+    }
+
+    private static Tenant tenant() {
+        new Tenant(1L, "Musterfirma", true, null, null, "tenant_musterfirma", false, false, false, null, null, null,
+                null, null, SearchLanguage.SIMPLE, "login-key", Instant.now(), Instant.now())
     }
 
     private static Map bedrockAnswer(String text) {

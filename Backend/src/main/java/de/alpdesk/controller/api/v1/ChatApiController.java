@@ -268,7 +268,7 @@ public class ChatApiController {
     @Post("/chat/files")
     @Operation(summary = "Add files to a conversation, or start one with them (multipart: \"files\", one or more, and "
             + "optionally \"conversationId\"). Documents (PDF - also scanned -, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, "
-            + "XLSX, ODS, CSV), images (PNG, JPEG, GIF, BMP) and audio recordings (transcribed) up to 50 MB; a video up to "
+            + "XLSX, ODS, CSV, DOC, XLS, PPT), images (PNG, JPEG, GIF, BMP) and audio recordings (transcribed) up to 50 MB; a video up to "
             + "500 MB only where the tenant's code execution is the video sandbox. Every question lists them and the "
             + "assistant reads what it needs (a file at most 2000000 characters of text, a scan at most 20 pages). Files "
             + "expire after the installation's retention (by default a video after 8 hours, every other file after 14 "

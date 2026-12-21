@@ -16,6 +16,9 @@ import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.font.PDType1Font
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts
+import org.apache.poi.poifs.crypt.EncryptionInfo
+import org.apache.poi.poifs.crypt.EncryptionMode
+import org.apache.poi.poifs.filesystem.POIFSFileSystem
 import org.apache.poi.xwpf.usermodel.XWPFDocument
 import org.slf4j.LoggerFactory
 import spock.lang.Specification
@@ -178,6 +181,147 @@ class DocumentTextExtractorSpec extends Specification {
         e.params() == [max: "10000"]
     }
 
+    def "an old Word file is read - its German text and its table"() {
+        when:
+        def extracted = extractor.extract("wartungsplan.doc", OldOffice.doc())
+
+        then:
+        extracted.mediaType() == "application/msword"
+        extracted.text().contains("Die Prüfung der Anlage erfolgt halbjährlich. Größere Störungen meldet das Team")
+        extracted.text().contains("Brennerdüse")
+        extracted.text().contains("Wärmetauscher")
+        extracted.text().contains("Außendienst")
+    }
+
+    def "an old Excel file is read - every sheet"() {
+        when:
+        def extracted = extractor.extract("preise.xls", OldOffice.xls())
+
+        then:
+        extracted.mediaType() == "application/vnd.ms-excel"
+        extracted.text().contains("Preise")
+        extracted.text().contains("Brennerdüse Größe 3")
+        extracted.text().contains("Termine")
+        extracted.text().contains("Prüfung im März")
+    }
+
+    def "an old PowerPoint file is read - every slide"() {
+        when:
+        def extracted = extractor.extract("schulung.ppt", OldOffice.ppt())
+
+        then:
+        extracted.mediaType() == "application/vnd.ms-powerpoint"
+        extracted.text().contains("Schulung Wärmepumpe")
+        extracted.text().contains("Sicherheit für den Außendienst")
+    }
+
+    def "a password-protected #kind is refused with a 400 saying so"() {
+        when:
+        extractor.extract(name, content)
+
+        then:
+        def e = thrown(ServiceException)
+        e.status() == HttpStatus.BAD_REQUEST
+        e.code() == "document.passwordProtected"
+
+        where:
+        kind   | name           | content
+        "DOC"  | "geheim.doc"   | OldOffice.protectedDoc()
+        "XLS"  | "geheim.xls"   | OldOffice.protectedXls()
+        "PPT"  | "geheim.ppt"   | OldOffice.protectedPpt()
+        // An encrypted OOXML file is an OLE2 container Tika names x-tika-ooxml-protected - once a 415.
+        "DOCX" | "geheim.docx"  | protectedDocx()
+    }
+
+    def "a renamed file is read as what its content is: #kind"() {
+        when:
+        def extracted = extractor.extract(name, content)
+
+        then:
+        extracted.mediaType() == type
+        extracted.text().contains("Werkstatt Süd")
+
+        where:
+        kind               | name          | content                                                               | type
+        "RTF named .doc"   | "brief.doc"   | bytes("{\\rtf1\\ansi\\deff0 {\\fonttbl {\\f0 Arial;}}\n\\f0 Werkstatt S\\'fcd\\par\n}") | "application/rtf"
+        "HTML named .xls"  | "export.xls"  | bytes("<html><body><table><tr><td>Werkstatt Süd</td></tr></table></body></html>") | "text/html"
+        "DOC named .txt"   | "notiz.txt"   | OldOffice.doc()                                                       | "application/msword"
+    }
+
+    def "a file carrying macros is read as text - the macros are neither run nor read"() {
+        when:
+        def extracted = extractor.extract("vorlage.doc", OldOffice.withMacros(OldOffice.doc()))
+
+        then:
+        extracted.mediaType() == "application/msword"
+        extracted.text().contains("Wartungsplan der Musterfirma")
+        !extracted.text().contains("AutoOpen")
+        !extracted.text().contains("Shell")
+    }
+
+    def "an OLE2 file that is none of the three is refused with 415 - also under the name of one: #name"() {
+        when:
+        extractor.extract(name, OldOffice.otherOle2())
+
+        then:
+        def e = thrown(ServiceException)
+        e.status() == HttpStatus.UNSUPPORTED_MEDIA_TYPE
+        e.params() == [type: "application/x-tika-msoffice"]
+
+        where:
+        name << ["daten.bin", "daten.doc", "daten.xls", "daten.ppt", "daten.txt"]
+    }
+
+    def "a presentation of a few hundred kilobytes whose drawing unpacks into more than the limit is refused before it is parsed"() {
+        given: "one EMF drawing of 600 MB, compressed - POI unpacks it into memory whole while the text is read"
+        def presentation = OldOffice.pptWithDrawing(600L * 1024 * 1024)
+
+        when:
+        extractor.text("schulung.ppt", "application/vnd.ms-powerpoint", presentation)
+
+        then:
+        presentation.length < 1024 * 1024
+        def e = thrown(ServiceException)
+        e.code() == "document.partTooLarge"
+        e.params() == [max: "500"]
+    }
+
+    def "a presentation with a modest drawing is read - the drawing is unpacked once, only counted"() {
+        expect:
+        extractor.extract("schulung.ppt", OldOffice.pptWithDrawing(10L * 1024 * 1024)).text().contains("Schulung")
+    }
+
+    def "an OLE2 file full of what looks like compressed data is refused at once - not tried for minutes"() {
+        given: "50 MB of zlib headers: every one would cost a call of the inflater"
+        def fake = new byte[50 * 1024 * 1024]
+        for (int i = 0; i < fake.length; i += 2) {
+            fake[i] = 0x78
+            fake[i + 1] = (byte) 0x9C
+        }
+        def container = OldOffice.ole2("WordDocument", fake)
+
+        when:
+        long started = System.nanoTime()
+        extractor.text("bericht.doc", "application/msword", container)
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.tooManyParts"
+        (System.nanoTime() - started) / 1_000_000_000 < 10
+    }
+
+    def "an OLE2 file of random binary data is not mistaken for one full of compressed data"() {
+        given:
+        def noise = new byte[50 * 1024 * 1024]
+        new Random(21).nextBytes(noise)
+
+        when:
+        OleCompressedData.requireModest(OldOffice.ole2("WordDocument", noise))
+
+        then:
+        noExceptionThrown()
+    }
+
     def "a #kind is refused with 415 - also under an allowed name"() {
         when:
         extractor.extract(name, content)
@@ -226,6 +370,20 @@ class DocumentTextExtractorSpec extends Specification {
         document.createParagraph().createRun().setText(text)
         def out = new ByteArrayOutputStream()
         document.write(out)
+        out.toByteArray()
+    }
+
+    private static byte[] protectedDocx() {
+        def plain = new ByteArrayOutputStream()
+        def document = new XWPFDocument()
+        document.createParagraph().createRun().setText("Die Werkstatt ist offen.")
+        document.write(plain)
+        def container = new POIFSFileSystem()
+        def encryptor = new EncryptionInfo(EncryptionMode.agile).getEncryptor()
+        encryptor.confirmPassword("geheim")
+        encryptor.getDataStream(container).withCloseable { it.write(plain.toByteArray()) }
+        def out = new ByteArrayOutputStream()
+        container.writeFilesystem(out)
         out.toByteArray()
     }
 
@@ -311,7 +469,9 @@ class DocumentTextExtractorSpec extends Specification {
         "foto.jpg"         | true       || true
         "plan.PNG"         | true       || true
         "archiv.zip"       | true       || false
-        "alt.doc"          | false      || false
+        "alt.doc"          | false      || true
+        "preise.XLS"       | false      || true
+        "schulung.ppt"     | false      || true
         "einstellung.conf" | false      || false
         "ohne-endung"      | false      || false
         "punkt."           | false      || false
@@ -321,7 +481,7 @@ class DocumentTextExtractorSpec extends Specification {
         expect:
         DocumentTextExtractor.TYPES.every { !it.extensions().isEmpty() }
         DocumentTextExtractor.ALLOWED.keySet() == DocumentTextExtractor.TYPES*.mediaType() as Set
-        DocumentTextExtractor.ALLOWED_NAMES == "PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV"
+        DocumentTextExtractor.ALLOWED_NAMES == "PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT"
     }
 
     /** A 1x1 PNG. */

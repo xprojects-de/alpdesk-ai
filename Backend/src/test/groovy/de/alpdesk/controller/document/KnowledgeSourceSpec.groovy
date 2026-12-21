@@ -2,6 +2,7 @@ package de.alpdesk.controller.document
 
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.document.OldOffice
 import de.alpdesk.services.document.SourceApi
 import de.alpdesk.services.document.SourceSync
 import de.alpdesk.services.task.FakeStoreClient
@@ -91,6 +92,33 @@ class KnowledgeSourceSpec extends Specification {
         documents.keySet() == ["handbuch.md", "Projekte/2025/angebot.txt", "Projekte/notiz.LOG"] as Set
         documents.values().every { it.origin == "SOURCE" && it.status == "READY" && it.areaId == null }
         documents["Projekte/2025/angebot.txt"].folder == "Projekte/2025"
+    }
+
+    def "a source reads the old Office files by their extensions - .doc, .xls, .ppt, in any case"() {
+        given:
+        def setup = sources.tenant()
+        String base = setup.base
+        fake.put("${base}/wartungsplan.doc", OldOffice.doc())
+        fake.put("${base}/Preise/PREISE.XLS", OldOffice.xls())
+        fake.put("${base}/schulung.ppt", OldOffice.ppt())
+        sources.write("${base}/archiv.zip", "not read")
+
+        when:
+        def source = sources.source(setup)
+
+        then:
+        source.openFiles == 3
+        source.lastSkipped == 1
+
+        when:
+        def done = sources.run(setup.token, source.id)
+        def documents = sources.documents(setup.token, source.id)
+
+        then:
+        done.lastAdded == 3
+        documents.keySet() == ["wartungsplan.doc", "Preise/PREISE.XLS", "schulung.ppt"] as Set
+        documents.values().every { it.status == "READY" }
+        models.embeddings.any { embedded -> embedded.texts.any { it.contains("Schulung Wärmepumpe") } }
     }
 
     def "a changed file is embedded again, a touched one not, a vanished one is deleted"() {

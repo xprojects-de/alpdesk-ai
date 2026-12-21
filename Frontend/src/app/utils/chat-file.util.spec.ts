@@ -12,6 +12,7 @@ describe("chat-file.util", () => {
             "table_chart",
         );
         expect(chatFileIcon("text/csv", "gaeste.csv")).toBe("table_chart");
+        expect(chatFileIcon("application/vnd.ms-excel", "preise.xls")).toBe("table_chart");
         expect(chatFileIcon("text/plain", "notiz.txt")).toBe("description");
         expect(chatFileIcon("application/zip", "demo-project.zip")).toBe("folder_zip");
         expect(chatFileIcon("application/octet-stream", "export.tgz")).toBe("folder_zip");

@@ -246,6 +246,22 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   were never affected) or for all parts together of more than 500 MB (`MAX_PARTS_BYTES` - many parts just below the
   limit of one would keep a thread unpacking for minutes), 400 `document.tooManyParts` for more than 10,000 parts
   (`MAX_PARTS`; a presentation of hundreds of slides has a few thousand) - security review 12 November 2026.
+- **The old binary Office formats** (DOC, XLS, PPT - 21 December 2026) are OLE2 containers, no ZIP archives: their
+  text is bounded by the 50 MB of the file and the text's limit, and what POI reads into memory record by record by
+  its own per-record limits (at most 200 MB for one allocation, most far lower; POI's global `IOUtils` override is
+  left unset on purpose - it would replace the lower limits too). What is not bounded: the zlib streams inside -
+  drawings (EMF, WMF, PICT) in all three, a presentation's embedded objects - which POI unpacks into a byte array
+  whole while Tika reads the text, also with embedded objects not parsed (a PPT of 22 KB gave 10 MB, measured). So
+  before such a file is parsed every zlib stream in it is unpacked once and only counted
+  (`services.document.OleCompressedData`, found by its two-byte header, read through the container): 400
+  `document.partTooLarge` above 500 MB together (`MAX_PARTS_BYTES`, a crafted PPT of 600 KB refused in about a
+  second), 400 `document.tooManyParts` for more than 10,000 starts of such a stream (each costs an inflater call -
+  50 MB of nothing but zlib headers kept a thread busy for 2.5 minutes before; real files have a few thousand at
+  most, 50 MB of random data about 3,000). A file's macros are neither run nor read (Tika's `extractMacros` is off,
+  and embedded parts are not parsed).
+- **Password-protected Office files** answer 400 `document.passwordProtected` - the old formats through their parser,
+  DOCX, XLSX and PPTX already at the detection: an encrypted OOXML file is an OLE2 container Tika names
+  `application/x-tika-ooxml-protected`, which was a 415 "type not supported" until 21 December 2026.
 - `services.document.DocumentIndexer` embeds in the background (executor `indexing`, 2 threads): splits the text into
   chunks (recursive, 1000 characters, 100 overlap), embeds them in batches of 64 and stores them in the table
   `embedding` (langchain4j `PgVectorEmbeddingStore`, created with the model's dimension, metadata `document_id` and
@@ -310,12 +326,15 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
 
   | Allowed | Refused, and why |
   |---------|------------------|
-  | PDF, DOCX, ODT, RTF, TXT (also `.log`, which Tika names `text/x-log` - read since 27 October 2026), Markdown, HTML, PPTX, XLSX, ODS, CSV; with the image model also PNG, JPEG, GIF, BMP and scanned PDFs | archives as a single document (a ZIP is imported through its own endpoint, see below), audio/video/executables, WebP/HEIC (Java reads them only with a plugin), the old binary Office formats DOC/XLS/PPT (weaker text - added when tenants need them) |
+  | PDF, DOCX, ODT, RTF, TXT (also `.log`, which Tika names `text/x-log` - read since 27 October 2026), Markdown, HTML, PPTX, XLSX, ODS, CSV, the old binary Office formats DOC, XLS, PPT (since 21 December 2026 - refused before for their weaker text, until a tenant's archive held them: an internal wiki to be replaced by a knowledge area); with the image model also PNG, JPEG, GIF, BMP and scanned PDFs | archives as a single document (a ZIP is imported through its own endpoint, see below), audio/video/executables, WebP/HEIC (Java reads them only with a plugin), an OLE2 container Tika cannot tell as Word, Excel or PowerPoint (`application/x-tika-msoffice` - also when named `.doc`: the old formats are named by their content alone, `DocumentTextExtractor.OLE2_TYPES`) |
 
   **The one place the types are named** is `DocumentTextExtractor.TYPES`: Tika's name, the name in the refusal
   ("allowed: PDF, DOCX, ..." is built from it) and the file name extensions a knowledge source reads - it leaves other
   files out before reading them (`readableByName`; the images' extensions in `DocumentImages.EXTENSIONS`, only with the
-  image model). Upload and ZIP import decide by content alone, as before.
+  image model). Upload and ZIP import decide by content alone, as before. The chat's files, files a connected
+  software returns and a task's `read_documents` read the same list (`ALLOWED`), so DOC, XLS and PPT are read there
+  too - with the same protections. A renamed file is read as what its content is (an RTF named `.doc` as RTF, an HTML
+  table named `.xls` as HTML).
 
 ## Importing a ZIP archive
 
@@ -362,7 +381,10 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
 
 - The admin marks **one chat model** in the catalog as the one that reads them (`ai_model.reads_scans`, dialog "Liest
   Bilder und Scans für das Firmenwissen", like the transcriber: at most one; every chat model sees images); a tenant
-  uses it only when it is assigned to it and it has a key (`TenantModelService.findScanReader`).
+  uses it only when it is assigned to it and it has a key (`TenantModelService.findScanReader`). A model on Amazon
+  Bedrock reads them as well (checked 21 December 2026, `ModelServerSpec`, against a server answering like Bedrock):
+  langchain4j's Converse client sends the page as an image block (`format: jpeg`, the bytes base64) after the label's
+  text, and the answer comes back as the page's text - nothing of our own needed for it.
 - What it reads: an image (PNG, JPEG, GIF, BMP) as a whole, and every page of a PDF with fewer than 200 characters of
   text (`ScanReader.MIN_PAGE_TEXT` - a slide's title alone says nothing), at most 200 pages per document. The other
   pages keep their text. One model call per image or page, recorded as usage (no user).

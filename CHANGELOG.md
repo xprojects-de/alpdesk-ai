@@ -14,11 +14,16 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   Cowork, Copilot) which documents its key finds - the company knowledge and each of the key's areas apart, one line
   per document with path, title, id, length and last change; `filter`, `area`, `folder` and pages of 200 narrow it
   down, a large knowledge shows its folders first. No model is called.
+- **Old Word, Excel and PowerPoint files** (`.doc`, `.xls`, `.ppt`) are read like the other documents - uploaded, in a
+  ZIP archive, pushed through `/api/v1/documents`, from a knowledge source's folder, and as files in the chat.
+  Recognised by their content; macros in them are never run. A file made to unpack into more than 500 MB is refused.
 - "Caches the prompt" at a model on Amazon Bedrock (on by default, nothing changes for the models there are): switch
   it off for a model without Bedrock's prompt caching, such as Qwen, Llama or Mistral.
 
 ### Fixed
 
+- A password-protected DOCX, XLSX or PPTX is refused with "The document is password-protected", like a protected
+  old Office file - before it was "This file type is not supported".
 - The answer source "documents only" now includes the connected software: the assistant answers from the documents
   and from what the company's software returns, and asks the software before it says it found nothing. Before, a
   tenant with an embedding model often got "nothing found in the documents" for data only its software holds.

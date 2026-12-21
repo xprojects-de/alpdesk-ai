@@ -33,7 +33,7 @@ take the release that follows without being set up again.
   instructions and an eye on the usage. The operator (admin) manages the tenants, the model catalog and
   prices.
 - **The company's knowledge in the chat.** Documents - one by one, as a ZIP archive with folders, or pushed by the
-  company's software - are read (PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV; images and scanned
+  company's software - are read (PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT; images and scanned
   pages through an image model), embedded and found by every user in the chat without seeing the list.
 - **A chat that works with files.** Files in the conversation (text, images, scans, audio, video), files created as
   answers (DOCX, XLSX, PDF, CSV, ...), chat templates, and an agent loop with tools - also a web search for current

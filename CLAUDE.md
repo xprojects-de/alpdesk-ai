@@ -29,7 +29,7 @@ and, for running an installation, [Backend/podman/public/README.md](Backend/podm
   software (`/api/v1/documents`) or synced from a folder of a file store (knowledge sources) and embedded
   automatically; Apache Tika extracts their text internally - it is not offered as an endpoint of its own (decided
   6 October 2026). Only an agreed list of file types is read (PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX,
-  ODS, CSV), recognised by content; images and scanned pages are read by the catalog's image model before embedding.
+  ODS, CSV, and the old DOC, XLS, PPT since 21 December 2026), recognised by content; images and scanned pages are read by the catalog's image model before embedding.
 
 Earlier versions used ChromaDB; pgvector replaces it.
 

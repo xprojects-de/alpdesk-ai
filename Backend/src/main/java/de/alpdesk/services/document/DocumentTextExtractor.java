@@ -40,8 +40,8 @@ import java.util.Set;
 /**
  * Extracts the plain text of an uploaded document with Apache Tika - internal only, the first step of embedding it.
  * Only the file types of {@link #ALLOWED} are read, recognised by their content (Tika's detection), not by the file
- * name's extension: images and scans have no text without OCR, archives could be zip bombs, the old binary Office
- * formats give weaker text (decided 6 October 2026).
+ * name's extension: images and scans have no text without OCR, archives could be zip bombs (decided 6 October 2026).
+ * The old binary Office formats came on 21 December 2026, when a tenant's archive held them.
  */
 @Singleton
 public class DocumentTextExtractor {
@@ -81,9 +81,25 @@ public class DocumentTextExtractor {
             new AllowedType("application/vnd.openxmlformats-officedocument.presentationml.presentation", "PPTX", "pptx"),
             new AllowedType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "XLSX", "xlsx"),
             new AllowedType("application/vnd.oasis.opendocument.spreadsheet", "ODS", "ods"),
-            new AllowedType("text/csv", "CSV", "csv"));
+            new AllowedType("text/csv", "CSV", "csv"),
+            // The old binary Office formats (decided 21 December 2026: a tenant's archive holds them) - Tika tells them
+            // apart inside their OLE2 container; one it cannot tell (application/x-tika-msoffice) stays refused.
+            new AllowedType("application/msword", "DOC", "doc"),
+            new AllowedType("application/vnd.ms-excel", "XLS", "xls"),
+            new AllowedType("application/vnd.ms-powerpoint", "PPT", "ppt"));
     /** The allowed types by Tika's name. */
     public static final Map<String, AllowedType> ALLOWED = byMediaType();
+    /**
+     * A password-protected DOCX, XLSX or PPTX: an OLE2 container holding the encrypted package. Refused like a
+     * protected DOC, XLS or PPT, whose parser says so - with that reason rather than as a type not allowed.
+     */
+    private static final String PROTECTED_OOXML = "application/x-tika-ooxml-protected";
+    /**
+     * The old binary Office formats: an OLE2 container is named by what it holds, never by the file's name - Tika takes
+     * a container it cannot tell (application/x-tika-msoffice) for Word when it is named .doc.
+     */
+    private static final Set<String> OLE2_TYPES = Set.of("application/msword", "application/vnd.ms-excel",
+            "application/vnd.ms-powerpoint");
     static final String ALLOWED_NAMES = String.join(", ", TYPES.stream().map(AllowedType::name).distinct().toList());
     private static final Set<String> EXTENSIONS = extensions();
 
@@ -115,17 +131,29 @@ public class DocumentTextExtractor {
      * The type Tika recognises from the content (e.g. application/pdf) - before anything is parsed, so a type that is
      * not allowed never is. The name only helps to tell apart what the content leaves open (CSV or Markdown look like
      * plain text) - and a text the content mistakes for another kind of text ({@link #textByName}). 400 for an empty
-     * document.
+     * document and for a password-protected DOCX, XLSX or PPTX.
      */
     public String detect(String fileName, byte[] content) {
         if (content == null || content.length == 0) {
             throw ServiceException.badRequest("document.empty", "The document is empty");
         }
-        try (TikaInputStream stream = TikaInputStream.get(content)) {
-            MediaType detected = detector.detect(stream, nameOnly(fileName), new ParseContext()).getBaseType();
+        try {
+            MediaType detected = detect(content, nameOnly(fileName));
+            if (detected.toString().equals(PROTECTED_OOXML)) {
+                throw passwordProtected();
+            }
+            if (OLE2_TYPES.contains(detected.toString())) {
+                return detect(content, new Metadata()).toString();
+            }
             return textByName(detected, fileName).toString();
         } catch (IOException e) {
             return MediaType.OCTET_STREAM.toString();
+        }
+    }
+
+    private MediaType detect(byte[] content, Metadata metadata) throws IOException {
+        try (TikaInputStream stream = TikaInputStream.get(content)) {
+            return detector.detect(stream, metadata, new ParseContext()).getBaseType();
         }
     }
 
@@ -156,13 +184,14 @@ public class DocumentTextExtractor {
      */
     public String text(String fileName, String type, byte[] content) {
         requireModestParts(content);
+        OleCompressedData.requireModest(content);
         BodyContentHandler handler = new BodyContentHandler(MAX_TEXT_CHARACTERS);
         Metadata metadata = nameOnly(fileName);
         metadata.set(TikaCoreProperties.CONTENT_TYPE_USER_OVERRIDE, type);
         try (TikaInputStream stream = TikaInputStream.get(content)) {
             parser.parse(stream, handler, metadata, outerFileOnly());
         } catch (EncryptedDocumentException e) {
-            throw ServiceException.badRequest("document.passwordProtected", "The document is password-protected");
+            throw passwordProtected();
         } catch (Exception e) {
             if (WriteLimitReachedException.isWriteLimitReached(e)) {
                 throw ServiceException.badRequest("document.tooMuchText", "The document has too much text - at most "
@@ -218,6 +247,10 @@ public class DocumentTextExtractor {
             }
         }
         return size;
+    }
+
+    private static ServiceException passwordProtected() {
+        return ServiceException.badRequest("document.passwordProtected", "The document is password-protected");
     }
 
     private static Metadata nameOnly(String fileName) {
