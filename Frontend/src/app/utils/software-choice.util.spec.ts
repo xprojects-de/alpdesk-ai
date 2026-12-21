@@ -30,9 +30,13 @@ describe("software-choice.util", () => {
         expect(excludedToSend([], topics)).toEqual([]);
     });
 
-    it("sends nothing without chips - the conversation's stored choice stays", () => {
-        expect(excludedToSend([1], [topics[0]])).toBeUndefined();
+    it("sends nothing without a topic (or before they are loaded) - the conversation's stored choice stays", () => {
         expect(excludedToSend([1, 2], [])).toBeUndefined();
+    });
+
+    it("switches the one topic left on again - no chip could, and a stored choice would leave it out for good", () => {
+        expect(excludedToSend([1], [topics[0]])).toEqual([]);
+        expect(excludedToSend([], [topics[0]])).toEqual([]);
     });
 
     it("tells when every topic is off", () => {
@@ -60,13 +64,15 @@ describe("the agent's skills as the chips", () => {
         expect(choiceToSend([], skills)).toEqual({excludedSkillIds: []});
     });
 
-    it("sends connections as numbers, and nothing while the chips are not shown", () => {
+    it("sends connections as numbers, nothing without a topic, and the one left switched on", () => {
         const topics = [
             {id: 1, name: "Lager", instructions: null},
             {id: 2, name: "Buchhaltung", instructions: null},
         ];
         expect(choiceToSend([2], topics)).toEqual({excludedConnectionIds: [2]});
-        expect(choiceToSend([2], [topics[0]])).toEqual({});
+        expect(choiceToSend([2], [])).toEqual({});
+        expect(choiceToSend([1], [topics[0]])).toEqual({excludedConnectionIds: []});
+        expect(choiceToSend(["skill:urlaub"], [skills[1]])).toEqual({excludedSkillIds: []});
     });
 
     it("reads a conversation's stored choice as the chips' ids", () => {

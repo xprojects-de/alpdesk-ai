@@ -715,7 +715,9 @@ call - is not built: when a module needs it.
   itself). The user's own knowledge areas are not deselectable (decided 5 November 2026). **The chat** shows a chip per
   connection above the input when the user reaches two or more, all on by default; a click switches one off for the
   conversation; all off, the answer comes from the chat's own knowledge alone and the row says so
-  (`utils/software-choice.util.ts`, the chat slice's `excludedConnectionIds`).
+  (`utils/software-choice.util.ts`, the chat slice's `excludedConnectionIds`). With one connection left there is no
+  chip, so the chat sends an empty list and it answers again - a choice stored while the user reached more would
+  otherwise leave it out of that conversation for good (decided 21 December 2026).
 - **A tool result names its software**: every result of a connected software's tool in the chat starts with
   `[<connection>]` (`McpTools.execute`) - a general chat asks several topics, and a document's id (`--- From "X.pdf"
   (document 12) ---`) holds only within its topic. `SOFTWARE_RULES` (only for a question with software tools) says

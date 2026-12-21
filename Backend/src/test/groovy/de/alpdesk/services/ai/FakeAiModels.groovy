@@ -104,6 +104,8 @@ class FakeAiModels extends AiModels {
     volatile CountDownLatch extractHold = null
     /** Called while an audio file is transcribed - a spec looks at what is stored at that moment. */
     volatile Closure whileTranscribing = null
+    /** The transcriber stops at its output limit: the transcript ends mid-sentence. */
+    volatile boolean transcriptCut = false
 
     FakeAiModels(BedrockClients bedrock) {
         super(Duration.ofSeconds(1), 100, new ModelServers(""), bedrock)
@@ -131,6 +133,7 @@ class FakeAiModels extends AiModels {
         verifyHold = null
         extractHold = null
         whileTranscribing = null
+        transcriptCut = false
     }
 
     /** The answer in pieces of one word (with its space), then the whole response - like a provider streaming it. */
@@ -200,6 +203,10 @@ class FakeAiModels extends AiModels {
         if (tools.isEmpty() && (messages.find { it instanceof SystemMessage } as SystemMessage)?.text()?.startsWith("Transcribe")) {
             int audio = (messages.last() as UserMessage).contents().count { it instanceof dev.langchain4j.data.message.AudioContent } as int
             whileTranscribing?.call()
+            if (transcriptCut) {
+                return ChatResponse.builder().aiMessage(AiMessage.from("Transkript der Aufnahme, das mitten im"))
+                        .tokenUsage(new TokenUsage(1000, 4096)).finishReason(FinishReason.LENGTH).build()
+            }
             return answer("Transkript der Aufnahme (" + audio + " Audio)")
         }
         if (tools.isEmpty() && (messages.find { it instanceof SystemMessage } as SystemMessage)?.text()?.startsWith("You turn an image")) {

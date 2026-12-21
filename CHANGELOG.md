@@ -56,6 +56,10 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- A topic switched off in a conversation stayed off for good once it was the only connected software the user still
+  reached - there was no chip left to switch it on again. It now answers again.
+- The transcript of a very long recording could end mid-sentence without saying so, and a model that cannot listen
+  took it for the whole recording. Such a transcript now ends with a line saying the rest was not transcribed.
 - A long document of one tenant no longer holds up every other tenant's embedding: after a restart, or a change of
   the search language, while a scan of many pages was being read, the check of that tenant's full-text index waited
   for the scan and took the second of the two embedding threads with it.

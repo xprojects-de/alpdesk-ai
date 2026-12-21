@@ -86,6 +86,23 @@ class ChatMediaSpec extends Specification {
         transcript.text().contains("Transkript der Aufnahme (1 Audio)")
     }
 
+    def "a transcript cut off at the transcriber's output limit says so - a model that cannot listen is not told half as the whole"() {
+        given:
+        def tenant = api.tenant()
+        def deaf = api.chatModel("ANTHROPIC")
+        def token = userWithKeys(tenant, deaf, transcriber)
+        fake.transcriptCut = true
+
+        when:
+        def uploaded = api.chatUpload(token, ["besprechung.wav": wav(2)])
+        api.ask(token, [conversationId: uploaded.conversation.id, modelId: deaf.id, message: "Was wurde beschlossen?"])
+        def transcript = fake.chats.last().messages.find { it instanceof dev.langchain4j.data.message.ToolExecutionResultMessage }
+
+        then: "what was written is kept, and its last line tells the model the recording goes on"
+        transcript.text().contains("Transkript der Aufnahme, das mitten im")
+        transcript.text().contains("[The transcript ends here - the recording goes on, the rest of it was not transcribed.")
+    }
+
     def "nothing of an audio file is stored while it is transcribed, so a restart then leaves nothing behind"() {
         given:
         def tenant = api.tenant()

@@ -837,8 +837,10 @@ conversation; the client software has the same as the users.
     audio (an M3U with CRLF line ends is `audio/x-mpegurl`; `ChatFileReader.PLAYLISTS`).
     **Audio also gets a transcript** right away (`AudioTranscriber`, decided 6 October 2026): the catalog's
     transcribing model (one chat model reading audio, chosen by the admin) writes it with the tenant's key; without
-    such a model or key, or when it fails, the file is kept without one. It is written before anything of the file
-    is stored: a restart during the minutes it can take leaves no content without its row, which no retention would
+    such a model or key, or when it fails, the file is kept without one. A transcript that ran into the model's
+    output limit (a long recording) is kept with a closing line saying the recording goes on (`CUT_NOTE`, decided
+    21 December 2026) - a model that cannot listen would otherwise take the first part for the whole. It is written
+    before anything of the file is stored: a restart during the minutes it can take leaves no content without its row, which no retention would
     delete.
   - **video** (`video/*` - MP4, MOV, WEBM, ...) as it is, no copy: the model examines it with code in the tenant's
     sandbox, so a tenant without one gets it refused (409); up to `app.chat.video-max-size` (500 MB) - one above the
