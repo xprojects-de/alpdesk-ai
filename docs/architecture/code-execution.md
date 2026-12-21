@@ -18,7 +18,8 @@ the app assumes a kind of file.
 ```
 
 - **The sandbox** (`Backend/podman/sandbox/`) is a container image of its own: Ubuntu 26.04 with Python 3.14 and the libraries of
-  `Backend/podman/sandbox/requirements.txt` (pandas, numpy, openpyxl, matplotlib), the usual shell tools (bash, grep, gawk, sed, sort,
+  `Backend/podman/sandbox/requirements.txt` (pandas, numpy, matplotlib, and openpyxl, python-docx and python-pptx
+  for Excel, Word and PowerPoint files - named in `run_python`'s description, 21 December 2026), the usual shell tools (bash, grep, gawk, sed, sort,
   jq, sqlite3, find, file, compressors), ffmpeg with ffprobe (Ubuntu's package - for videos, see "Videos" below) and
   `python3-seccomp`. `app.py` answers HTTP (port 8080) on Starlette and
   uvicorn, from a venv of its own (`requirements-server.txt`, apart from the code's): `GET /health`, `POST /sessions`

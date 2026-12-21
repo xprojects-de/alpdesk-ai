@@ -30,8 +30,19 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   may have up to 20 pages, like a scanned PDF.
 - A mailbox store's `mail.txt` reads like a filed mail: a `Cc` line, names with umlauts as written, an HTML-only mail
   with its umlauts (`&uuml;`) and line breaks. Such mails are embedded again once on a knowledge source's next run.
+- **Word and PowerPoint files from code**: the assistant's Python in the sandbox can now write and read Word
+  (`.docx`) and PowerPoint (`.pptx`) files, next to Excel (`.xlsx`) as before - a report or a set of slides built from
+  the question's data and handed out with the answer. An installation with code execution takes it with the new
+  sandbox image.
 - "Caches the prompt" at a model on Amazon Bedrock (on by default, nothing changes for the models there are): switch
   it off for a model without Bedrock's prompt caching, such as Qwen, Llama or Mistral.
+
+### Changed
+
+- Libraries updated: Micronaut 5.2.10 (with the fixes of its network library), the AI provider library 1.25.0, the
+  AWS library 2.61.4, the PDF library 1.2.9 and Angular 22.3.4.
+- The sandbox images come with updated libraries (python-dateutil 4.0.0 with its own time zone data, Starlette 1.11.2,
+  uvicorn 0.58.0).
 
 ### Fixed
 
