@@ -117,6 +117,18 @@ check("python keeps its variables like a notebook", "spindle stopped" in answer[
 answer = python(session, "import pandas, numpy, openpyxl, matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot\n"
                          "pandas.DataFrame({'a': [1, 2]})['a'].sum()")
 check("pandas, numpy, openpyxl and matplotlib import", answer["error"] is None and "3" in answer["output"], answer)
+answer = python(session, "import docx, pptx, openpyxl\n"
+                         "d = docx.Document(); d.add_heading('Bericht', 1); d.add_paragraph('Text'); d.save('b.docx')\n"
+                         "p = pptx.Presentation(); s = p.slides.add_slide(p.slide_layouts[0]); s.shapes.title.text = 'Folie'\n"
+                         "p.save('f.pptx')\n"
+                         "w = openpyxl.Workbook(); w.active['A1'] = 42; w.save('t.xlsx')\n"
+                         "(len(docx.Document('b.docx').paragraphs), pptx.Presentation('f.pptx').slides[0].shapes.title.text,"
+                         " openpyxl.load_workbook('t.xlsx').active['A1'].value)")
+check("Word, PowerPoint and Excel files are written and read again",
+      answer["error"] is None and "(2, 'Folie', 42)" in answer["output"], answer)
+answer = python(session, "from dateutil import tz\nimport datetime\n"
+                         "str(datetime.datetime(2026, 7, 1, 12, tzinfo=tz.gettz('Europe/Berlin')).utcoffset())")
+check("time zones are found without the system's zone files", "2:00:00" in answer["output"], answer)
 answer = python(session, "1/0")
 check("an error comes back as text", "ZeroDivisionError" in (answer["error"] or ""), answer)
 

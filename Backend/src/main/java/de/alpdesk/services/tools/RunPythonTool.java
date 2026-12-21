@@ -22,8 +22,9 @@ public class RunPythonTool implements ChatTool {
     private static final ToolSpecification SPECIFICATION = ToolSpecification.builder()
             .name(NAME)
             .description("Runs Python 3 like a notebook cell: the session keeps its variables and imports for this "
-                    + "answer, the value of a last expression is shown. pandas, numpy, openpyxl, matplotlib, Pillow "
-                    + "(PIL - drawing into images) and the standard library; no network. The question's files are in data/ (open(\"data/<name>\")). For "
+                    + "answer, the value of a last expression is shown. pandas, numpy, openpyxl (Excel), python-docx "
+                    + "(Word), python-pptx (PowerPoint), matplotlib, Pillow (PIL - drawing into images) and the "
+                    + "standard library; no network. The question's files are in data/ (open(\"data/<name>\")). For "
                     + "counting, grouping, calculating and comparing - large files above all. The output is cut after "
                     + CodeSessions.MAX_OUTPUT + " characters: print summaries and selected lines, not whole files.")
             .parameters(JsonObjectSchema.builder()
