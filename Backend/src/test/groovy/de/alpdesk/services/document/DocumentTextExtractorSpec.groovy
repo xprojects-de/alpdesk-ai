@@ -23,6 +23,7 @@ import org.apache.poi.xwpf.usermodel.XWPFDocument
 import org.slf4j.LoggerFactory
 import spock.lang.Specification
 
+import java.time.Instant
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -472,16 +473,239 @@ class DocumentTextExtractorSpec extends Specification {
         "alt.doc"          | false      || true
         "preise.XLS"       | false      || true
         "schulung.ppt"     | false      || true
+        "anfrage.eml"      | false      || true
+        "anfrage.MSG"      | false      || true
         "einstellung.conf" | false      || false
         "ohne-endung"      | false      || false
         "punkt."           | false      || false
+    }
+
+    def "a mail is read as its header block and its text - the plain text when it has one, else the HTML's: #kind"() {
+        when:
+        def extracted = extractor.extract("wartung.eml", MimeMails.eml(text: plain, html: html))
+
+        then:
+        extracted.mediaType() == "message/rfc822"
+        extracted.text() == "From: Anna Beispiel <anna@musterfirma.example.com>\nTo: werkstatt@example.com\n" +
+                "Cc: Büro Musterfirma <buero@example.com>\nDate: 2026-03-14T09:30:00Z\nSubject: Wartung der Anlage\n\n" + expected
+
+        where:
+        kind        | plain                              | html                                                                 | expected
+        "plain"     | "Die Wartung ist am Montag."       | null                                                                 | "Die Wartung ist am Montag."
+        "HTML only" | null                               | "<p>Die Wartung ist am <b>Montag</b>.</p><p>Gr&uuml;&szlig;e</p>"   | "Die Wartung ist am Montag .\nGrüße"
+        "both"      | "Die Wartung ist am Montag (Text)." | "<p>Die Wartung ist am Montag (HTML).</p>"                          | "Die Wartung ist am Montag (Text)."
+    }
+
+    def "umlauts are read in every encoding a mail uses: #kind"() {
+        when:
+        def text = extractor.extract("umlaute.eml", MimeMails.raw(headers, body)).text()
+
+        then:
+        text.contains("Subject: Grüße aus Überlingen")
+        text.contains("Schöne Grüße, Jürgen")
+
+        where:
+        kind               | headers                                                                                                                                                 | body
+        "quoted-printable" | ["Subject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe_aus_=C3=9Cberlingen?=", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: quoted-printable"] | "Sch=C3=B6ne Gr=C3=BC=C3=9Fe, J=C3=BCrgen"
+        "base64"           | ["Subject: =?UTF-8?B?R3LDvMOfZSBhdXMgw5xiZXJsaW5nZW4=?=", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64"]              | Base64.encoder.encodeToString("Schöne Grüße, Jürgen".getBytes("UTF-8"))
+        "Latin-1 QP"       | ["Subject: =?ISO-8859-1?Q?Gr=FC=DFe_aus_=DCberlingen?=", "Content-Type: text/plain; charset=ISO-8859-1", "Content-Transfer-Encoding: quoted-printable"]  | "Sch=F6ne Gr=FC=DFe, J=FCrgen"
+    }
+
+    def "a wrongly declared character set gives wrong umlauts - accepted, the mail is read"() {
+        when: "UTF-8 declared as Latin-1"
+        def text = extractor.extract("falsch.eml", MimeMails.raw(["Subject: Falsch", "Content-Type: text/plain; charset=ISO-8859-1",
+                                                                 "Content-Transfer-Encoding: base64"], Base64.encoder.encodeToString("Grüße".getBytes("UTF-8")))).text()
+
+        then:
+        text.contains("GrÃ¼Ã\u009Fe")
+    }
+
+    def "a mail's attachments are named in its last line, none of their text read - a forwarded mail neither, an embedded logo not named"() {
+        given:
+        def forwarded = MimeMails.eml(subject: "Lieferung", text: "Die Lieferung kommt am Dienstag - Geheimtext.")
+
+        when:
+        def text = extractor.extract("rechnung.eml", MimeMails.eml(text: "Anbei die Rechnung.", html: "<p>Anbei</p><img src=\"cid:logo\">",
+                logo: true, attachments: ["rechnung.pdf": pdf("Rechnungsbetrag Geheimtext"), "preise.xlsx": "Geheimtext".bytes],
+                forwarded: [forwarded])).text()
+
+        then:
+        text.endsWith("\n\nAttachments: rechnung.pdf, preise.xlsx, Lieferung.eml - not read")
+        text.contains("Anbei die Rechnung.")
+        !text.contains("Geheimtext")
+        !text.contains("Forwarded")
+        !text.contains("logo.png")
+    }
+
+    def "a mail without attachments has no line naming them"() {
+        expect:
+        !extractor.extract("kurz.eml", MimeMails.eml(text: "Kurz.")).text().contains("Attachments")
+    }
+
+    def "an encrypted mail has no text - a signed one is read, its signature no attachment"() {
+        when:
+        def encrypted = extractor.extract("geheim.eml", MimeMails.raw(["Subject: Verschlüsselt",
+                "Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m",
+                "Content-Disposition: attachment; filename=smime.p7m", "Content-Transfer-Encoding: base64"],
+                Base64.encoder.encodeToString(new byte[300])))
+        def signed = extractor.extract("signiert.eml", MimeMails.raw(["Subject: Signiert",
+                "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"grenze\""],
+                ["--grenze", "Content-Type: text/plain; charset=UTF-8", "", "Der Vertrag ist unterschrieben.", "--grenze",
+                 "Content-Type: application/pkcs7-signature; name=smime.p7s", "Content-Disposition: attachment; filename=smime.p7s",
+                 "Content-Transfer-Encoding: base64", "", Base64.encoder.encodeToString(new byte[90]), "--grenze--"].join("\r\n")))
+
+        then: "the callers refuse an empty text with 400, as an empty file"
+        encrypted.mediaType() == "message/rfc822"
+        encrypted.text() == ""
+
+        and:
+        signed.text().endsWith("Subject: Signiert\n\nDer Vertrag ist unterschrieben.")
+    }
+
+    def "a mail named otherwise: #kind"() {
+        when:
+        def extracted = extractor.extract(name, content)
+
+        then:
+        extracted.mediaType() == type
+        extracted.text().contains(found)
+
+        where:
+        kind                                   | name           | content                                                                   | type                         | found
+        "an .eml named .txt is read as text"   | "wartung.txt"  | MimeMails.eml(text: "Die Wartung ist am Montag.")                         | "text/plain"                 | "Content-Transfer-Encoding"
+        "an .eml opening with Delivered-To:"   | "wartung.eml"  | ([*"Delivered-To: werkstatt@example.com\r\n".bytes, *MimeMails.eml(text: "Die Wartung.")] as byte[]) | "message/rfc822" | "Subject: Wartung der Anlage"
+        "an .eml without a name's help"        | "wartung"      | MimeMails.eml(text: "Die Wartung ist am Montag.")                         | "message/rfc822"             | "Subject: Wartung der Anlage"
+        "an .msg named .doc is still a mail"   | "wartung.doc"  | OutlookMail.msg(subject: "Wartung der Anlage", body: "Am Montag.")        | "application/vnd.ms-outlook" | "Subject: Wartung der Anlage"
+        "an .msg named .txt is still a mail"   | "wartung.txt"  | OutlookMail.msg(subject: "Wartung der Anlage", body: "Am Montag.")        | "application/vnd.ms-outlook" | "Subject: Wartung der Anlage"
+    }
+
+    def "an Outlook message is read like an .eml - recipients, its text, its attachments named; an attached message and an embedded picture not read"() {
+        given:
+        def msg = OutlookMail.msg(subject: "Grüße aus Überlingen", from: ["Anna Beispiel", "anna@musterfirma.example.com"],
+                to: [["Werkstatt", "werkstatt@example.com"]], cc: [["Büro Musterfirma", "buero@example.com"]],
+                date: Instant.parse("2026-03-14T09:30:00Z"), body: "Schöne Grüße, Jürgen\r\n",
+                html: "<p>Schöne Grüße</p><img src=\"cid:logo@musterfirma\">",
+                attachments: [[name: "rechnung.pdf", data: pdf("Rechnungsbetrag Geheimtext")],
+                              [name: "logo.png", data: png(), contentId: "logo@musterfirma"],
+                              [message: [subject: "Lieferung", body: "Geheimtext der Lieferung"]]])
+
+        when:
+        def extracted = extractor.extract("gruesse.msg", msg)
+
+        then:
+        extracted.mediaType() == "application/vnd.ms-outlook"
+        extracted.text() == """\
+            From: Anna Beispiel <anna@musterfirma.example.com>
+            To: Werkstatt <werkstatt@example.com>
+            Cc: Büro Musterfirma <buero@example.com>
+            Date: 2026-03-14T09:30:00Z
+            Subject: Grüße aus Überlingen
+
+            Schöne Grüße, Jürgen
+
+            Attachments: rechnung.pdf, Lieferung.msg - not read""".stripIndent()
+    }
+
+    def "an Outlook message with HTML only gives the HTML's text"() {
+        expect:
+        extractor.extract("html.msg", OutlookMail.msg(subject: "HTML", html: "<p>Die Wartung ist am <b>Montag</b>.</p>")).text()
+                .endsWith("Subject: HTML\n\nDie Wartung ist am Montag .")
+    }
+
+    def "an Outlook #kind gives whatever text it has"() {
+        when:
+        def text = extractor.extract("eintrag.msg", OutlookMail.msg(messageClass: messageClass, subject: subject, body: body)).text()
+
+        then:
+        text.contains("Subject: " + subject)
+        body == null || text.contains(body)
+
+        where:
+        kind          | messageClass      | subject                   | body
+        "appointment" | "IPM.Appointment" | "Wartung der Anlage"      | "Halle 2, Treffpunkt am Tor."
+        "contact"     | "IPM.Contact"     | "Erika Mustermann"        | null
+    }
+
+    def "an encrypted Outlook message has no text"() {
+        expect:
+        extractor.extract("geheim.msg", OutlookMail.msg(messageClass: "IPM.Note.SMIME", subject: "Verschlüsselt",
+                attachments: [[name: "smime.p7m", data: new byte[300]]])).text() == ""
+    }
+
+    def "an Outlook message is not under the guard of the old Office formats - an attachment unpacking into more than its limit is never unpacked"() {
+        given: "an attachment of zlib streams of zeros, more than the guard's 500 MB together"
+        def zeros = new ByteArrayOutputStream()
+        6.times {
+            def deflater = new java.util.zip.DeflaterOutputStream(zeros, new java.util.zip.Deflater(9))
+            def block = new byte[1024 * 1024]
+            100.times { deflater.write(block) }
+            deflater.finish()
+        }
+
+        when:
+        def text = extractor.extract("gross.msg", OutlookMail.msg(subject: "Archiv", body: "Anbei.",
+                attachments: [[name: "archiv.bin", data: zeros.toByteArray()]])).text()
+
+        then:
+        text.endsWith("Attachments: archiv.bin - not read")
+    }
+
+    def "a mail of 40 MB that is nearly all attachment is read - the attachment named, not decoded"() {
+        given:
+        def large = new byte[40 * 1024 * 1024]
+        new Random(7).nextBytes(large)
+
+        when:
+        def eml = extractor.extract("gross.eml", MimeMails.eml(text: "Die Zeichnungen.", attachments: ["zeichnungen.dwg": large]))
+        def msg = extractor.extract("gross.msg", OutlookMail.msg(subject: "Zeichnungen", body: "Die Zeichnungen.",
+                attachments: [[name: "zeichnungen.dwg", data: large]]))
+
+        then:
+        eml.text().endsWith("Die Zeichnungen.\n\nAttachments: zeichnungen.dwg - not read")
+        msg.text().endsWith("Die Zeichnungen.\n\nAttachments: zeichnungen.dwg - not read")
+    }
+
+    def "nothing an HTML mail points to is fetched - its images and tracking pixel stay where they are"() {
+        given: "a server that counts every request"
+        def requests = new java.util.concurrent.atomic.AtomicInteger()
+        def server = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange -> requests.incrementAndGet(); exchange.sendResponseHeaders(200, -1); exchange.close() }
+        server.start()
+        def address = "http://127.0.0.1:${server.address.port}"
+        def html = "<p>Neuigkeiten</p><img src=\"${address}/bild.png\"><img src=\"${address}/pixel.gif?id=4711\" width=1 height=1>" +
+                "<link rel=\"stylesheet\" href=\"${address}/stil.css\"><iframe src=\"${address}/rahmen\"></iframe>"
+
+        when:
+        def eml = extractor.extract("news.eml", MimeMails.eml(html: html)).text()
+        def msg = extractor.extract("news.msg", OutlookMail.msg(subject: "News", html: html)).text()
+
+        then:
+        eml.contains("Neuigkeiten")
+        msg.contains("Neuigkeiten")
+        requests.get() == 0
+
+        cleanup:
+        server?.stop(0)
+    }
+
+    def "a mail that is no mail is refused with 400: #kind"() {
+        when:
+        extractor.text(name, type, content)
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.unreadable"
+
+        where:
+        kind                  | name        | type                         | content
+        "a broken .msg"       | "kaputt.msg" | "application/vnd.ms-outlook" | "kein OLE2".bytes
     }
 
     def "every allowed type has an extension; the refusal names them as before"() {
         expect:
         DocumentTextExtractor.TYPES.every { !it.extensions().isEmpty() }
         DocumentTextExtractor.ALLOWED.keySet() == DocumentTextExtractor.TYPES*.mediaType() as Set
-        DocumentTextExtractor.ALLOWED_NAMES == "PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT"
+        DocumentTextExtractor.ALLOWED_NAMES == "PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG"
     }
 
     /** A 1x1 PNG. */

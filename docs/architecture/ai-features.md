@@ -259,6 +259,33 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   50 MB of nothing but zlib headers kept a thread busy for 2.5 minutes before; real files have a few thousand at
   most, 50 MB of random data about 3,000). A file's macros are neither run nor read (Tika's `extractMacros` is off,
   and embedded parts are not parsed).
+- **Mails** (`.eml` - `message/rfc822`, Outlook's `.msg` - `application/vnd.ms-outlook`; decided 21 December 2026,
+  allowed like any other type, no switch per tenant) are read by `services.document.MailDocument`, not by Tika's mail
+  parsers (they give every text part and parse each attachment as a document of its own): an `.eml` with jakarta.mail
+  over the file's bytes as they are (`SharedByteArrayInputStream` - an attachment is neither copied nor decoded to be
+  named), an `.msg` with POI's HSMF (`MAPIMessage`; POI holds the container and every attachment's bytes - not
+  decoded, a `.msg` is not compressed - so a mail of 50 MB takes about three times that while it is read). **One
+  layout wherever a mail comes from** - an `.eml`, an `.msg` and a mailbox store's `mail.txt` (file-stores.md
+  "Mailbox") - in `de.alpdesk.mail.MailText`, the MIME walk shared with the mailbox in `de.alpdesk.mail.MimeMail`:
+  the header block (`From`, `To`, `Cc` when there is one, `Date` - received, or sent for a mail no server received -,
+  `Subject`; addresses as "Jürgen Müller <j.mueller@example.com>", names not encoded), a blank line, the text - the
+  first text part, the HTML's text when there is no plain one (tags, script and style left out, a line where a
+  paragraph, block, item, row or heading ends, entities decoded; every step linear in the length) -, and, for a
+  document, one line naming the **attachments, which are not read**: "Attachments: a.pdf, b.xlsx - not read" (no line
+  when there are none). A mail forwarded as an attachment is such an attachment - named (its file name, or its subject
+  as `<subject>.eml` / `.msg`), its text not part of the document; a part embedded in an HTML text (a signature's logo:
+  a part of `multipart/related` after its first, in an `.msg` an attachment the HTML shows by its `cid:`) and an S/MIME
+  signature are not named. **Nothing is fetched**: the text is extracted, nothing is rendered - an HTML text's images,
+  style sheets and tracking pixels stay where they point (no HTTP client is involved; a spec counts the requests of a
+  server the mail points to: none). What can go wrong: a wrongly declared character set gives wrong umlauts
+  (accepted); an `.msg` that is an appointment or a contact gives whatever text it has; an S/MIME-encrypted mail (an
+  `.eml` of `application/pkcs7-mime`, an `.msg` of the class `IPM.Note.SMIME` without a text) has no text - 400
+  `document.noText` as an empty file -, a signed mail with a readable text is read; a mail of 40 MB that is nearly all
+  attachment is read (the 50 MB of a document hold for the file). A text part whose character set or transfer encoding
+  nobody knows gives "(the text could not be read)" where the text would be, as in `mail.txt`. An `.msg` is an OLE2
+  container named by its content alone (`OLE2_TYPES`: an `.msg` named `.doc` is still a mail) but not under
+  `OleCompressedData`'s guard: nothing in a mail is inflated while it is read, and the guard would unpack the zlib
+  streams of attachments never read (a PDF's) - a mail with a large PDF attached would be refused for them.
 - **Password-protected Office files** answer 400 `document.passwordProtected` - the old formats through their parser,
   DOCX, XLSX and PPTX already at the detection: an encrypted OOXML file is an OLE2 container Tika names
   `application/x-tika-ooxml-protected`, which was a 415 "type not supported" until 21 December 2026.
@@ -318,22 +345,25 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
 
 - **Allowed file types** (decided 6 October 2026), recognised by Tika from the content - not the file name, which
   only tells CSV and Markdown apart from plain text, and settles a text the content mistakes for another kind of text:
-  a CSV opening with "Article" looks like a Usenet message (message/news), a text opening with "From:" like a mail -
-  a text type not on the list gives way to the allowed text type the name says (`DocumentTextExtractor.textByName`,
-  11 October 2026), and the document is parsed as that type; content that is not text keeps its type, whatever the
+  a CSV opening with "Article" looks like a Usenet message (message/news) - a text type not on the list gives way to
+  the allowed text type the name says (`DocumentTextExtractor.textByName`, 11 October 2026), and the document is
+  parsed as that type. A text opening with "From:" or "Received:" looks like a mail (message/rfc822): since mails are
+  allowed (21 December 2026) the name decides - `.eml` (or a name that says no text type) a mail, a `.txt` or `.csv`
+  the text its name says, headers included (an `.eml` named `.txt` is read as text); content that is not text keeps its type, whatever the
   name. A type not on the list is never parsed (415) - nor is what an allowed file carries inside (an attachment of a
   PDF, an object embedded in a DOCX): only the file itself is read (`DocumentTextExtractor.outerFileOnly`):
 
   | Allowed | Refused, and why |
   |---------|------------------|
-  | PDF, DOCX, ODT, RTF, TXT (also `.log`, which Tika names `text/x-log` - read since 27 October 2026), Markdown, HTML, PPTX, XLSX, ODS, CSV, the old binary Office formats DOC, XLS, PPT (since 21 December 2026 - refused before for their weaker text, until a tenant's archive held them: an internal wiki to be replaced by a knowledge area); with the image model also PNG, JPEG, GIF, BMP and scanned PDFs | archives as a single document (a ZIP is imported through its own endpoint, see below), audio/video/executables, WebP/HEIC (Java reads them only with a plugin), an OLE2 container Tika cannot tell as Word, Excel or PowerPoint (`application/x-tika-msoffice` - also when named `.doc`: the old formats are named by their content alone, `DocumentTextExtractor.OLE2_TYPES`) |
+  | PDF, DOCX, ODT, RTF, TXT (also `.log`, which Tika names `text/x-log` - read since 27 October 2026), Markdown, HTML, PPTX, XLSX, ODS, CSV, the old binary Office formats DOC, XLS, PPT (since 21 December 2026 - refused before for their weaker text, until a tenant's archive held them: an internal wiki to be replaced by a knowledge area), the mails EML and MSG (since 21 December 2026, attachments named, not read); with the image model also PNG, JPEG, GIF, BMP and scanned PDFs | archives as a single document (a ZIP is imported through its own endpoint, see below), audio/video/executables, WebP/HEIC (Java reads them only with a plugin), an OLE2 container Tika cannot tell as Word, Excel or PowerPoint (`application/x-tika-msoffice` - also when named `.doc`: the old formats are named by their content alone, `DocumentTextExtractor.OLE2_TYPES`) |
 
   **The one place the types are named** is `DocumentTextExtractor.TYPES`: Tika's name, the name in the refusal
   ("allowed: PDF, DOCX, ..." is built from it) and the file name extensions a knowledge source reads - it leaves other
   files out before reading them (`readableByName`; the images' extensions in `DocumentImages.EXTENSIONS`, only with the
   image model). Upload and ZIP import decide by content alone, as before. The chat's files, files a connected
-  software returns and a task's `read_documents` read the same list (`ALLOWED`), so DOC, XLS and PPT are read there
-  too - with the same protections. A renamed file is read as what its content is (an RTF named `.doc` as RTF, an HTML
+  software returns and a task's `read_documents` read the same list (`ALLOWED`), so DOC, XLS, PPT, EML and MSG are
+  read there too - with the same protections; a mail there reads as its document does (its attachments named, not
+  read: a chat's user uploads an attachment as a file of its own). A renamed file is read as what its content is (an RTF named `.doc` as RTF, an HTML
   table named `.xls` as HTML).
 
 ## Importing a ZIP archive

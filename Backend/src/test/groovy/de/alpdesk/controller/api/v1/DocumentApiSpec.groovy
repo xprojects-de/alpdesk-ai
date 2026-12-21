@@ -2,7 +2,9 @@ package de.alpdesk.controller.api.v1
 
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.document.MimeMails
 import de.alpdesk.services.document.OldOffice
+import de.alpdesk.services.document.OutlookMail
 import io.micronaut.core.type.Argument
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpStatus
@@ -158,6 +160,36 @@ class DocumentApiSpec extends Specification {
         replaced.body.id == created.body.id
         awaitDocument(tenant, created.body.id).status == "READY"
         fake.embeddings.size() == 2
+    }
+
+    def "a mail pushed is embedded with its header block - pushed again unchanged it is not embedded again: #kind"() {
+        given:
+        def tenant = api.tenant()
+        userWithModel(tenant)
+        def key = apiKey(tenant)
+
+        when:
+        def created = pushBytes(key, name, content, "mail-4711")
+
+        then:
+        created.status == HttpStatus.CREATED
+        created.body.contentType == type
+        awaitDocument(tenant, created.body.id).status == "READY"
+        fake.embeddings.size() == 1
+        fake.embeddings[0].texts.any { it.contains("From: Anna Beispiel <anna@musterfirma.example.com>") && it.contains(text) }
+
+        when: "the same mail again"
+        def unchanged = pushBytes(key, name, content, "mail-4711")
+
+        then: "nothing is embedded"
+        unchanged.status == HttpStatus.OK
+        unchanged.body.id == created.body.id
+        fake.embeddings.size() == 1
+
+        where:
+        kind  | name          | content                                                         | type                         | text
+        "EML" | "wartung.eml" | MimeMails.eml(text: "Der Brenner wird im April gewartet.")      | "message/rfc822"             | "Der Brenner wird im April gewartet."
+        "MSG" | "wartung.msg" | OutlookMail.msg(subject: "Wartung der Anlage", from: ["Anna Beispiel", "anna@musterfirma.example.com"], body: "Der Kompressor wird im Mai gewartet.") | "application/vnd.ms-outlook" | "Der Kompressor wird im Mai gewartet."
     }
 
     def "an OLE2 file that is neither Word, Excel nor PowerPoint is refused with 415 - whatever its name"() {

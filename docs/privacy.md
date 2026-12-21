@@ -99,8 +99,13 @@ Every model call sends data to the provider of the model in use:
   the model may also search the company knowledge (not the areas). The rows are kept with the run; a `send_mail` step
   taking them mails the unclear rows with the documents' names and why. A `write_file` step writes the rows into a CSV
   of the tenant's own store - kept there as long as the tenant keeps the file; Zirmo never deletes it.
+- **Mails filed as documents** (`.eml`, `.msg` - uploaded, pushed, imported or from a knowledge source; since
+  21 December 2026): a mail holds names and e-mail addresses of third parties. Its sender, recipients (To, Cc), date,
+  subject and text go into the knowledge - stored in the tenant's database and, embedded, to the embedding provider
+  like any document's text; its attachments are not read, only their file names go in. Whoever fills a knowledge area
+  decides whether a mail belongs there - there is no switch per tenant.
 - **A mailbox as a file store** (IMAP): its messages' attachments and texts (`mail.txt`: sender, recipients, date,
-  subject, the text) are read like files - by a task's `read_documents` step (to the models as above) or by a knowledge
+  subject, the text - the same layout as a mail filed as a document) are read like files - by a task's `read_documents` step (to the models as above) or by a knowledge
   source, which embeds them into the company knowledge or an area. A message older than the store's days drops out of
   the listing, and a knowledge source then deletes its documents: the days are how long mails stay in the knowledge.
   The mailbox itself is never changed. Checking the store signs in and shows whoever checks the date and

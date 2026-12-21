@@ -17,6 +17,12 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - **Old Word, Excel and PowerPoint files** (`.doc`, `.xls`, `.ppt`) are read like the other documents - uploaded, in a
   ZIP archive, pushed through `/api/v1/documents`, from a knowledge source's folder, and as files in the chat.
   Recognised by their content; macros in them are never run. A file made to unpack into more than 500 MB is refused.
+- **Mails** (`.eml`, and Outlook's `.msg`) are read like the other documents - uploaded, in a ZIP archive, pushed
+  through `/api/v1/documents`, from a knowledge source's folder, and as files in the chat: sender, recipients, date,
+  subject and text, then a line "Attachments: ... - not read" naming the attachments, which are not read (a forwarded
+  mail neither). Nothing a mail's HTML points to is loaded. An encrypted mail is refused as having no text.
+- A mailbox store's `mail.txt` reads like a filed mail: a `Cc` line, names with umlauts as written, an HTML-only mail
+  with its umlauts (`&uuml;`) and line breaks. Such mails are embedded again once on a knowledge source's next run.
 - "Caches the prompt" at a model on Amazon Bedrock (on by default, nothing changes for the models there are): switch
   it off for a model without Bedrock's prompt caching, such as Qwen, Llama or Mistral.
 

@@ -71,7 +71,9 @@ public class DocumentApiController {
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Post
     @Operation(summary = "Upload a document (multipart field \"file\", up to 50 MB: PDF, DOCX, ODT, RTF, TXT, Markdown, "
-            + "HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT) - it is embedded in the background (status PENDING, then READY or FAILED). "
+            + "HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG) - it is embedded in the background (status PENDING, "
+            + "then READY or FAILED). A mail (EML, MSG) is read as its sender, recipients, date, subject and text; its "
+            + "attachments are named, not read - push them as documents of their own. "
             + "With the optional field \"externalId\" (your own key, up to 200 characters) a document you pushed with "
             + "the same key is replaced instead of a second one being added - and left as it is if its text is unchanged "
             + "(not embedded again). With the optional field \"area\" (a knowledge area's name the key is assigned to) "

@@ -91,7 +91,7 @@ public class ChatFileReader {
     private static ServiceException unsupported(String type) {
         return new ServiceException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "chatFile.typeNotSupported",
                 "This file type is not supported (" + type + ") - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, "
-                        + "XLSX, ODS, CSV, DOC, XLS, PPT, PNG, JPEG, GIF, BMP, audio, video", Map.of("type", type));
+                        + "XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, audio, video", Map.of("type", type));
     }
 
     private static List<byte[]> scannedPages(byte[] content, String text) {

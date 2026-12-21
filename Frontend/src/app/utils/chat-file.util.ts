@@ -18,6 +18,8 @@ export const CHAT_FILE_ACCEPT = [
     ".doc",
     ".xls",
     ".ppt",
+    ".eml",
+    ".msg",
     ".png",
     ".jpg",
     ".jpeg",
@@ -40,10 +42,12 @@ export const CHAT_FILE_ACCEPT = [
 export const MAX_FILES_PER_UPLOAD = 10;
 
 const SPREADSHEET = /\.(xlsx|xls|ods|csv)$|spreadsheet|ms-excel|csv/i;
+/** A mail: an .eml or an Outlook .msg. */
+const MAIL = /\.(eml|msg)$|^message\/rfc822$|^application\/vnd\.ms-outlook$/i;
 /** An archive - a connected software's tool may return one. */
 const ARCHIVE = /\.(zip|gz|tgz|tar|7z)$|^application\/(zip|gzip|x-gzip|x-tar|x-7z-compressed)$/i;
 
-/** The material icon of a file: image, audio, video, PDF, spreadsheet, archive or any other document. */
+/** The material icon of a file: image, audio, video, PDF, spreadsheet, mail, archive or any other document. */
 export function chatFileIcon(contentType: string, fileName: string): string {
     if (contentType.startsWith("image/")) {
         return "image";
@@ -59,6 +63,9 @@ export function chatFileIcon(contentType: string, fileName: string): string {
     }
     if (SPREADSHEET.test(contentType) || SPREADSHEET.test(fileName)) {
         return "table_chart";
+    }
+    if (MAIL.test(contentType) || MAIL.test(fileName)) {
+        return "mail";
     }
     if (ARCHIVE.test(contentType) || ARCHIVE.test(fileName)) {
         return "folder_zip";

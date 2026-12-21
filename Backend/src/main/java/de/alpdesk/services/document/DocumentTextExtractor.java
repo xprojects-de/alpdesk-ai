@@ -41,7 +41,8 @@ import java.util.Set;
  * Extracts the plain text of an uploaded document with Apache Tika - internal only, the first step of embedding it.
  * Only the file types of {@link #ALLOWED} are read, recognised by their content (Tika's detection), not by the file
  * name's extension: images and scans have no text without OCR, archives could be zip bombs (decided 6 October 2026).
- * The old binary Office formats came on 21 December 2026, when a tenant's archive held them.
+ * The old binary Office formats came on 21 December 2026, when a tenant's archive held them, and the mails (.eml, .msg)
+ * the same day - read by {@link MailDocument}, not by Tika's parsers.
  */
 @Singleton
 public class DocumentTextExtractor {
@@ -86,7 +87,11 @@ public class DocumentTextExtractor {
             // apart inside their OLE2 container; one it cannot tell (application/x-tika-msoffice) stays refused.
             new AllowedType("application/msword", "DOC", "doc"),
             new AllowedType("application/vnd.ms-excel", "XLS", "xls"),
-            new AllowedType("application/vnd.ms-powerpoint", "PPT", "ppt"));
+            new AllowedType("application/vnd.ms-powerpoint", "PPT", "ppt"),
+            // Mails (decided 21 December 2026): read as the header block and the text, the attachments named, not read
+            // ({@link MailDocument}).
+            new AllowedType(MailDocument.EML, "EML", "eml"),
+            new AllowedType(MailDocument.MSG, "MSG", "msg"));
     /** The allowed types by Tika's name. */
     public static final Map<String, AllowedType> ALLOWED = byMediaType();
     /**
@@ -95,11 +100,11 @@ public class DocumentTextExtractor {
      */
     private static final String PROTECTED_OOXML = "application/x-tika-ooxml-protected";
     /**
-     * The old binary Office formats: an OLE2 container is named by what it holds, never by the file's name - Tika takes
-     * a container it cannot tell (application/x-tika-msoffice) for Word when it is named .doc.
+     * The old binary Office formats and Outlook's mails: an OLE2 container is named by what it holds, never by the
+     * file's name - Tika takes a container it cannot tell (application/x-tika-msoffice) for Word when it is named .doc.
      */
     private static final Set<String> OLE2_TYPES = Set.of("application/msword", "application/vnd.ms-excel",
-            "application/vnd.ms-powerpoint");
+            "application/vnd.ms-powerpoint", MailDocument.MSG);
     static final String ALLOWED_NAMES = String.join(", ", TYPES.stream().map(AllowedType::name).distinct().toList());
     private static final Set<String> EXTENSIONS = extensions();
 
@@ -159,11 +164,15 @@ public class DocumentTextExtractor {
 
     /**
      * A text type not allowed gives way to the allowed text type the name says: Tika's magic takes a CSV opening with
-     * "Article" for a Usenet message (message/news), a text opening with "From:" for a mail (message/rfc822). Content
-     * that is not text keeps its type, whatever the name.
+     * "Article" for a Usenet message (message/news). A text that looks like a mail (message/rfc822, opening with
+     * "From:") is a mail only when its name says .eml (or no text type): a .txt or .csv opening so is read as the text
+     * its name says, headers included (decided 21 December 2026). Content that is not text keeps its type, whatever the
+     * name.
      */
     private MediaType textByName(MediaType detected, String fileName) {
-        if (ALLOWED.containsKey(detected.toString()) || !registry.isSpecializationOf(detected, MediaType.TEXT_PLAIN)) {
+        boolean mailLike = detected.toString().equals(MailDocument.EML);
+        if (!mailLike && (ALLOWED.containsKey(detected.toString())
+                || !registry.isSpecializationOf(detected, MediaType.TEXT_PLAIN))) {
             return detected;
         }
         MediaType named;
@@ -172,7 +181,7 @@ public class DocumentTextExtractor {
         } catch (IOException e) {
             return detected;
         }
-        boolean allowedText = ALLOWED.containsKey(named.toString())
+        boolean allowedText = ALLOWED.containsKey(named.toString()) && !named.toString().equals(MailDocument.EML)
                 && (named.equals(MediaType.TEXT_PLAIN) || registry.isSpecializationOf(named, MediaType.TEXT_PLAIN));
         return allowedText ? named : detected;
     }
@@ -183,6 +192,9 @@ public class DocumentTextExtractor {
      * characters of text.
      */
     public String text(String fileName, String type, byte[] content) {
+        if (MailDocument.TYPES.contains(type)) {
+            return mailText(content, type);
+        }
         requireModestParts(content);
         OleCompressedData.requireModest(content);
         BodyContentHandler handler = new BodyContentHandler(MAX_TEXT_CHARACTERS);
@@ -194,15 +206,38 @@ public class DocumentTextExtractor {
             throw passwordProtected();
         } catch (Exception e) {
             if (WriteLimitReachedException.isWriteLimitReached(e)) {
-                throw ServiceException.badRequest("document.tooMuchText", "The document has too much text - at most "
-                        + MAX_TEXT_CHARACTERS + " characters",
-                        Map.of("max", String.valueOf(MAX_TEXT_CHARACTERS)));
+                throw tooMuchText();
             }
             // The message may quote the document's content - only its kind goes to the log.
             LOG.warn("Document could not be read: {}", e.getClass().getName());
             throw ServiceException.badRequest("document.unreadable", "The document could not be read");
         }
         return handler.toString().strip();
+    }
+
+    /**
+     * A mail's text ({@link MailDocument}). Not under {@link OleCompressedData}'s guard although a .msg is an OLE2
+     * container: nothing in a mail is inflated while it is read, and the guard would unpack the zlib streams of its
+     * attachments (a PDF's) that are never read - a mail with a large PDF attached would be refused for them.
+     */
+    private static String mailText(byte[] content, String type) {
+        String text;
+        try {
+            text = MailDocument.text(type, content);
+        } catch (Exception e) {
+            // The message may quote the mail's content - only its kind goes to the log.
+            LOG.warn("Mail could not be read: {}", e.getClass().getName());
+            throw ServiceException.badRequest("document.unreadable", "The document could not be read");
+        }
+        if (text.length() > MAX_TEXT_CHARACTERS) {
+            throw tooMuchText();
+        }
+        return text;
+    }
+
+    private static ServiceException tooMuchText() {
+        return ServiceException.badRequest("document.tooMuchText", "The document has too much text - at most "
+                + MAX_TEXT_CHARACTERS + " characters", Map.of("max", String.valueOf(MAX_TEXT_CHARACTERS)));
     }
 
     /**

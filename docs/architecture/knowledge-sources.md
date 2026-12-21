@@ -36,7 +36,10 @@ Nothing in it is specific to one kind of server or device (decided 27 October 20
    and - counted as `last_skipped`, not read - **files whose extension is not one of an allowed type**
    (`DocumentTextExtractor.readableByName`; images only while the tenant has an image model). The extensions live
    with the allowed types in `DocumentTextExtractor.TYPES`, the one place they are named; `.log` is read as text
-   (`text/x-log`). The check by content stays the gate - the extension only leaves files out.
+   (`text/x-log`), `.eml` and `.msg` as mails (since 21 December 2026, their attachments named, not read). The check
+   by content stays the gate - the extension only leaves files out. A mail filed as `.eml` or `.msg` reads like the
+   `mail.txt` of a message in a mailbox store: one layout, `de.alpdesk.mail.MailText` (ai-features.md "Mails",
+   file-stores.md "Mailbox").
 2. **Compare** with `source_file`: a file is open when it is new, or its size or time changed (to the millisecond). A
    refused file and one deleted by hand are left alone until they change - except a file refused for want of an image
    model (`document.imageNeedsScanModel`, `document.noText` of a PDF), which is open again once the tenant has one,

@@ -4,9 +4,12 @@ import de.alpdesk.repositories.tenant.TenantRepository
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.chat.ChatFileService
+import de.alpdesk.services.document.MimeMails
+import de.alpdesk.services.document.OutlookMail
 import de.alpdesk.services.tenant.TenantDatabases
 import dev.langchain4j.data.message.ImageContent
 import dev.langchain4j.data.message.SystemMessage
+import dev.langchain4j.data.message.ToolExecutionResultMessage
 import dev.langchain4j.data.message.UserMessage
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.client.HttpClient
@@ -251,6 +254,24 @@ class ChatFileSpec extends Specification {
         pending == [broken]
     }
 
+    def "a mail in the chat is read as its header block and text - .eml and .msg, the attachments named"() {
+        given:
+        def model = api.chatModel()
+        def tenant = api.tenant()
+        def token = userWithKeys(tenant, model)
+
+        when:
+        def uploaded = api.chatUpload(token, ["anfrage.eml": MimeMails.eml(text: "Der Brenner wird im April gewartet.", attachments: ["plan.pdf": "%PDF-1.4".bytes]),
+                                              "anfrage.msg": OutlookMail.msg(subject: "Kompressor", body: "Der Kompressor wird im Mai gewartet.")])
+        api.ask(token, [conversationId: uploaded.conversation.id, modelId: model.id, message: "Was steht drin?"])
+
+        then:
+        uploaded.files*.contentType == ["message/rfc822", "application/vnd.ms-outlook"]
+        def read = fake.chats.last().messages.findAll { it instanceof ToolExecutionResultMessage }.collect { (it as ToolExecutionResultMessage).text() }
+        read.any { it.contains("Subject: Wartung der Anlage") && it.contains("Attachments: plan.pdf - not read") }
+        read.any { it.contains("Der Kompressor wird im Mai gewartet.") }
+    }
+
     def "uploads are refused: #reason"() {
         given:
         def token = userWithKeys(api.tenant())
@@ -269,6 +290,7 @@ class ChatFileSpec extends Specification {
         "a playlist (PLS)"           | ["a.pls": "[playlist]\nFile1=http://127.0.0.1/x.mp3\n".getBytes()]    | HttpStatus.UNSUPPORTED_MEDIA_TYPE
         "an empty file"              | ["a.txt": new byte[0]]                                                 | HttpStatus.BAD_REQUEST
         "a document without text"    | ["a.txt": "   ".getBytes()]                                            | HttpStatus.BAD_REQUEST
+        "an encrypted mail"          | ["a.eml": MimeMails.raw(["Subject: Geheim", "Content-Type: application/pkcs7-mime; smime-type=enveloped-data"], "MIIB")] | HttpStatus.BAD_REQUEST
         "a scan of too many pages"   | ["scan.pdf": scannedPdf(21)]                                           | HttpStatus.BAD_REQUEST
         "too much text"              | ["a.txt": ("Wort " * 400_001).getBytes()]                              | HttpStatus.BAD_REQUEST
         "too many files at once"     | (1..11).collectEntries { ["f${it}.txt".toString(), "Text".getBytes()] } | HttpStatus.BAD_REQUEST

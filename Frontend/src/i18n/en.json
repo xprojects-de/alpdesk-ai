@@ -191,7 +191,7 @@
         "tooMany": "At most {{max}} files at once",
         "tooManyImages": "A file may have at most {{max}} images (pages of a scan)",
         "tooMuchText": "A file may have at most {{max}} characters of text",
-        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, PNG, JPEG, GIF, BMP, audio, video",
+        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, audio, video",
         "uploadTooLarge": "The files of one upload may have at most {{maxMb}} MB together",
         "videoNeedsSandbox": "A video can only be examined with the code execution - an admin enters its sandbox at the tenant",
         "videoNeedsVideoSandbox": "The company's code execution examines no videos - an admin gives it the video sandbox",
@@ -236,7 +236,7 @@
         "tooLarge": "A document may have at most {{maxMb}} MB",
         "tooManyParts": "The document has more than {{max}} parts - it cannot be read",
         "tooMuchText": "The document has too much text - at most {{max}} characters",
-        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT",
+        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG",
         "unreadable": "The document could not be read",
         "searchLanguageMissing": "Please choose a search language."
       },

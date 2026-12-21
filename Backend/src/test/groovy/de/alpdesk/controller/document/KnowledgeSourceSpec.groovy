@@ -2,7 +2,9 @@ package de.alpdesk.controller.document
 
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.document.MimeMails
 import de.alpdesk.services.document.OldOffice
+import de.alpdesk.services.document.OutlookMail
 import de.alpdesk.services.document.SourceApi
 import de.alpdesk.services.document.SourceSync
 import de.alpdesk.services.task.FakeStoreClient
@@ -119,6 +121,32 @@ class KnowledgeSourceSpec extends Specification {
         documents.keySet() == ["wartungsplan.doc", "Preise/PREISE.XLS", "schulung.ppt"] as Set
         documents.values().every { it.status == "READY" }
         models.embeddings.any { embedded -> embedded.texts.any { it.contains("Schulung Wärmepumpe") } }
+    }
+
+    def "a source reads mails by their extensions - .eml and .msg, in any case"() {
+        given:
+        def setup = sources.tenant()
+        String base = setup.base
+        fake.put("${base}/Post/wartung.eml", MimeMails.eml(text: "Der Brenner wird im April gewartet."))
+        fake.put("${base}/Post/WARTUNG.MSG", OutlookMail.msg(subject: "Wartung der Anlage", from: ["Anna Beispiel", "anna@musterfirma.example.com"], body: "Der Kompressor wird im Mai gewartet."))
+        sources.write("${base}/Post/wartung.mbox", "not read")
+
+        when:
+        def source = sources.source(setup)
+
+        then:
+        source.openFiles == 2
+        source.lastSkipped == 1
+
+        when:
+        def done = sources.run(setup.token, source.id)
+        def documents = sources.documents(setup.token, source.id)
+
+        then:
+        done.lastAdded == 2
+        documents.keySet() == ["Post/wartung.eml", "Post/WARTUNG.MSG"] as Set
+        documents.values().every { it.status == "READY" }
+        models.embeddings.any { embedded -> embedded.texts.any { it.contains("Der Kompressor wird im Mai gewartet.") } }
     }
 
     def "a changed file is embedded again, a touched one not, a vanished one is deleted"() {

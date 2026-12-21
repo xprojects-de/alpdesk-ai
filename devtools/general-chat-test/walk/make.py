@@ -7,6 +7,8 @@ Standard library, plus macOS `say` and `ffmpeg` for the spoken note and the clip
 is missing) and macOS `textutil` for the old Word file (left as it is without it). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
 the walk looks for in the answer - a file read wrongly or not at all shows at once.
 """
+import email.message
+import email.policy
 import io
 import pathlib
 import shutil
@@ -113,6 +115,21 @@ def old_word(name, html):
     source.unlink()
 
 
+def mail(name, subject, text, attachments):
+    """A mail as an .eml (standard library) - its attachments named in the document, not read."""
+    message = email.message.EmailMessage(policy=email.policy.SMTP)
+    message["From"] = "Anna Beispiel <anna@lieferant.example.com>"
+    message["To"] = "instandhaltung@musterfirma.example.com"
+    message["Cc"] = "Büro Musterfirma <buero@musterfirma.example.com>"
+    message["Date"] = "Sat, 14 Mar 2026 10:30:00 +0100"
+    message["Subject"] = subject
+    message.set_content(text)
+    for file_name, content in attachments.items():
+        message.add_attachment(content, maintype="application", subtype="octet-stream", filename=file_name)
+    message.set_boundary("grenze-rundgang")  # the same file on every run
+    (OUT / name).write_bytes(message.as_bytes())
+
+
 def media():
     """The spoken note and the clip - only where `say` and `ffmpeg` are (macOS with ffmpeg installed)."""
     if not shutil.which("say") or not shutil.which("ffmpeg"):
@@ -154,6 +171,9 @@ def main():
              "<table border=\"1\"><tr><th>Bauteil</th><th>Intervall</th></tr><tr><td>Hydraulikpumpe H7</td>"
              "<td>alle 18 Monate</td></tr><tr><td>Tragseile Kran 2</td><td>alle 6 Monate</td></tr></table>"
              "<p>Prüfmarke RUNDGANG-DOC-18.</p></body></html>")
+    mail("wartungsanfrage.eml", "Tausch der Hydraulikpumpe H7",
+         "Guten Tag,\n\ndie Hydraulikpumpe H7 wird am 14. April getauscht. Prüfmarke RUNDGANG-EML-14.\n\nGrüße\nAnna Beispiel\n",
+         {"angebot-pumpe.pdf": b"%PDF-1.4 RUNDGANG-NICHT-GELESEN"})
     text("lieferzeiten.csv", "Lieferant;Artikel;Tage\nMuster Stahl GmbH;Blech 2 mm;9\nBeispiel Hydraulik AG;"
                              "Schlauch H7;21\nProbe Normteile KG;Bolzen;4\n")
     text("geheim-gehaltsband.md",

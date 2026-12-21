@@ -191,7 +191,7 @@
         "tooMany": "Höchstens {{max}} Dateien auf einmal",
         "tooManyImages": "Eine Datei darf höchstens {{max}} Bilder (Seiten eines Scans) enthalten",
         "tooMuchText": "Eine Datei darf höchstens {{max}} Zeichen Text enthalten",
-        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, PNG, JPEG, GIF, BMP, Audio, Video",
+        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, Audio, Video",
         "uploadTooLarge": "Die Dateien eines Uploads dürfen zusammen höchstens {{maxMb}} MB groß sein",
         "videoNeedsSandbox": "Ein Video kann nur mit der Code-Ausführung untersucht werden - ein Administrator trägt dafür die Sandbox beim Mandanten ein",
         "videoNeedsVideoSandbox": "Die Code-Ausführung dieser Firma untersucht keine Videos - ein Administrator gibt ihr die Video-Sandbox",
@@ -236,7 +236,7 @@
         "tooLarge": "Ein Dokument darf höchstens {{maxMb}} MB groß sein",
         "tooManyParts": "Das Dokument hat mehr als {{max}} Teile - es kann nicht gelesen werden",
         "tooMuchText": "Das Dokument enthält zu viel Text - höchstens {{max}} Zeichen",
-        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT",
+        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG",
         "unreadable": "Das Dokument konnte nicht gelesen werden",
         "searchLanguageMissing": "Bitte wählen Sie eine Suchsprache."
       },

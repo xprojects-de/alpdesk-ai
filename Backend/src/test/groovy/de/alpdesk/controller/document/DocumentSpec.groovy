@@ -5,7 +5,9 @@ import de.alpdesk.repositories.tenant.TenantRepository
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.document.DocumentIndexer
+import de.alpdesk.services.document.MimeMails
 import de.alpdesk.services.document.OldOffice
+import de.alpdesk.services.document.OutlookMail
 import de.alpdesk.services.tenant.TenantDatabases
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.client.HttpClient
@@ -124,6 +126,19 @@ class DocumentSpec extends Specification {
         "Word file (DOC)" | "wartungsplan.doc" | OldOffice.doc()  | "application/msword"            | "Wärmetauscher"               | "Wann wird der Wärmetauscher gewartet?"
         "Excel file (XLS)"| "preise.xls"       | OldOffice.xls()  | "application/vnd.ms-excel"      | "Prüfung im März"             | "Wann ist die Prüfung im März?"
         "PowerPoint (PPT)"| "schulung.ppt"     | OldOffice.ppt()  | "application/vnd.ms-powerpoint" | "Sicherheit für den Außendienst" | "Was gilt zur Sicherheit für den Außendienst?"
+        "mail (EML)"      | "wartung.eml"      | MimeMails.eml(text: "Der Brenner wird im April gewartet.") | "message/rfc822" | "Subject: Wartung der Anlage" | "Wann wird der Brenner gewartet?"
+        "Outlook mail (MSG)" | "wartung.msg"   | OutlookMail.msg(subject: "Wartung der Anlage", from: ["Anna Beispiel", "anna@musterfirma.example.com"], body: "Der Kompressor wird im Mai gewartet.") | "application/vnd.ms-outlook" | "Der Kompressor wird im Mai gewartet." | "Wann wird der Kompressor gewartet?"
+    }
+
+    def "an encrypted mail uploaded is refused with 400 - it has no text"() {
+        given:
+        def tenant = api.tenant()
+        def token = userWithModel(tenant)
+
+        expect:
+        api.uploadFile(token, "geheim.eml", MimeMails.raw(["Subject: Verschlüsselt",
+                "Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m",
+                "Content-Transfer-Encoding: base64"], Base64.encoder.encodeToString(new byte[300]))) == HttpStatus.BAD_REQUEST
     }
 
     def "without a token count from the provider the usage is estimated from the text"() {

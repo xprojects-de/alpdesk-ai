@@ -1,0 +1,166 @@
+package de.alpdesk.mail;
+
+import io.micronaut.core.annotation.Nullable;
+import jakarta.mail.Address;
+import jakarta.mail.Message;
+import jakarta.mail.MessagingException;
+import jakarta.mail.Multipart;
+import jakarta.mail.Part;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeUtility;
+import org.eclipse.angus.mail.util.DecodingException;
+
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * A MIME message (a message of a mailbox, an .eml) read into a {@link MailText}: a part with a file name is an
+ * attachment - unless it is embedded in an HTML text (a part of multipart/related after its first, a signature's logo);
+ * the first text part is the message's text. A message forwarded as an attachment is either read one level deep - its
+ * own header block and text follow, its attachments are the mail's - or named like any attachment.
+ */
+public final class MimeMail {
+
+    /** What a reader does with an attachment: the part and its name as the mail carries it, without folders. */
+    @FunctionalInterface
+    public interface Attachments {
+        void add(Part part, String name) throws MessagingException, IOException;
+    }
+
+    private final Attachments attachments;
+    private final boolean forwardedRead;
+    private final MailText text = new MailText();
+
+    private MimeMail(Attachments attachments, boolean forwardedRead) {
+        this.attachments = attachments;
+        this.forwardedRead = forwardedRead;
+    }
+
+    /**
+     * The message as text; its attachments go to the reader one by one, in the order of the mail. Nothing but the
+     * text parts is decoded - an attachment is only named here.
+     *
+     * @param forwardedRead a forwarded message read (its text and attachments the mail's) or named as an attachment
+     */
+    public static MailText read(Message message, boolean forwardedRead, Attachments attachments)
+            throws MessagingException, IOException {
+        MimeMail mail = new MimeMail(attachments, forwardedRead);
+        mail.header(message);
+        mail.collect(message, false, 0);
+        mail.text.noteUnreadable();
+        return mail.text;
+    }
+
+    /** When the message was received - or sent, for a message no server has received (an .eml). */
+    public static Instant received(Message message) throws MessagingException {
+        Date date = message.getReceivedDate() != null ? message.getReceivedDate() : message.getSentDate();
+        return date == null ? Instant.EPOCH : date.toInstant().truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    private void header(Message message) throws MessagingException {
+        text.header(String.join(", ", addresses(message.getFrom())), addresses(message.getRecipients(Message.RecipientType.TO)),
+                addresses(message.getRecipients(Message.RecipientType.CC)), received(message), message.getSubject());
+    }
+
+    private void collect(Part part, boolean embedded, int depth) throws MessagingException, IOException {
+        if (part.isMimeType("multipart/*") && part.getContent() instanceof Multipart multipart) {
+            boolean related = part.isMimeType("multipart/related");
+            for (int i = 0; i < multipart.getCount(); i++) {
+                collect(multipart.getBodyPart(i), embedded || related && i > 0, depth);
+            }
+            return;
+        }
+        if (part.isMimeType("message/rfc822") && depth == 0 && part.getContent() instanceof Message forwarded) {
+            if (!forwardedRead) {
+                attachments.add(part, forwardedName(part, forwarded));
+                return;
+            }
+            text.forwarded();
+            header(forwarded);
+            collect(forwarded, false, depth + 1);
+            text.noteUnreadable();
+            return;
+        }
+        String name = fileName(part);
+        if (name != null) {
+            if (!embedded) {
+                attachments.add(part, name);
+            }
+            return;
+        }
+        boolean html = part.isMimeType("text/html");
+        if (text.bodyFound() || !html && !part.isMimeType("text/plain")) {
+            return;
+        }
+        String body = textOf(part);
+        if (body == null) {
+            // the mail's other text part, if it has one, may still be readable
+            text.unreadableBody();
+            return;
+        }
+        text.body(body, html);
+    }
+
+    /** A forwarded message not read: its file name, or its subject as the name of an .eml. */
+    private static String forwardedName(Part part, Message forwarded) throws MessagingException {
+        String name = fileName(part);
+        if (name != null) {
+            return name;
+        }
+        String subject = forwarded.getSubject() == null ? "" : MailText.withoutFolders(forwarded.getSubject());
+        return (subject.isEmpty() ? "message" : subject) + ".eml";
+    }
+
+    /**
+     * A text part's text - null when it cannot be decoded. Anyone can send a mail naming a character set or a transfer
+     * encoding nobody knows, or one whose encoded text is broken: its text is left out, the rest of the mail is read
+     * all the same. Only what the mail itself causes: a server that refuses the part or a connection lost still fails.
+     */
+    private static @Nullable String textOf(Part part) throws MessagingException, IOException {
+        try {
+            return String.valueOf(part.getContent());
+        } catch (MessagingException | IOException e) {
+            if (!undecodable(e)) {
+                throw e;
+            }
+            return null;
+        }
+    }
+
+    /** The library names an unknown transfer encoding in the message alone - it has no type of its own. */
+    private static boolean undecodable(Exception e) {
+        return e instanceof UnsupportedEncodingException || e instanceof DecodingException
+                || e.getMessage() != null && e.getMessage().startsWith("Unknown encoding");
+    }
+
+    /** Addresses as people read them: a name with umlauts as it is, not in the encoded form of the header. */
+    private static List<String> addresses(@Nullable Address[] addresses) {
+        List<String> names = new ArrayList<>();
+        if (addresses != null) {
+            for (Address address : addresses) {
+                names.add(address instanceof InternetAddress internet ? MailText.address(internet.getPersonal(), internet.getAddress())
+                        : address.toString());
+            }
+        }
+        return names;
+    }
+
+    /** The part's file name, decoded, without folders - null for a part without one. */
+    private static @Nullable String fileName(Part part) throws MessagingException {
+        String name = part.getFileName();
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        try {
+            name = MimeUtility.decodeText(name);
+        } catch (UnsupportedEncodingException e) {
+            // kept as it came
+        }
+        return MailText.withoutFolders(name);
+    }
+}
