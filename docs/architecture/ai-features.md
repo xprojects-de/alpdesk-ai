@@ -355,7 +355,7 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
 
   | Allowed | Refused, and why |
   |---------|------------------|
-  | PDF, DOCX, ODT, RTF, TXT (also `.log`, which Tika names `text/x-log` - read since 27 October 2026), Markdown, HTML, PPTX, XLSX, ODS, CSV, the old binary Office formats DOC, XLS, PPT (since 21 December 2026 - refused before for their weaker text, until a tenant's archive held them: an internal wiki to be replaced by a knowledge area), the mails EML and MSG (since 21 December 2026, attachments named, not read); with the image model also PNG, JPEG, GIF, BMP and scanned PDFs | archives as a single document (a ZIP is imported through its own endpoint, see below), audio/video/executables, WebP/HEIC (Java reads them only with a plugin), an OLE2 container Tika cannot tell as Word, Excel or PowerPoint (`application/x-tika-msoffice` - also when named `.doc`: the old formats are named by their content alone, `DocumentTextExtractor.OLE2_TYPES`) |
+  | PDF, DOCX, ODT, RTF, TXT (also `.log`, which Tika names `text/x-log` - read since 27 October 2026), Markdown, HTML, PPTX, XLSX, ODS, CSV, the old binary Office formats DOC, XLS, PPT (since 21 December 2026 - refused before for their weaker text, until a tenant's archive held them: an internal wiki to be replaced by a knowledge area), the mails EML and MSG (since 21 December 2026, attachments named, not read); with the image model also PNG, JPEG, GIF, BMP, TIFF (since 21 December 2026, read page by page) and scanned PDFs | archives as a single document (a ZIP is imported through its own endpoint, see below), audio/video/executables, WebP/HEIC (Java reads them only with a plugin), an OLE2 container Tika cannot tell as Word, Excel or PowerPoint (`application/x-tika-msoffice` - also when named `.doc`: the old formats are named by their content alone, `DocumentTextExtractor.OLE2_TYPES`) |
 
   **The one place the types are named** is `DocumentTextExtractor.TYPES`: Tika's name, the name in the refusal
   ("allowed: PDF, DOCX, ..." is built from it) and the file name extensions a knowledge source reads - it leaves other
@@ -418,6 +418,28 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
 - What it reads: an image (PNG, JPEG, GIF, BMP) as a whole, and every page of a PDF with fewer than 200 characters of
   text (`ScanReader.MIN_PAGE_TEXT` - a slide's title alone says nothing), at most 200 pages per document. The other
   pages keep their text. One model call per image or page, recorded as usage (no user).
+- **TIFF** (`.tif`, `.tiff`, `image/tiff`; decided 21 December 2026 - a tenant's document archive files its scans and
+  faxes so) is an image like the others - allowed only with the image model, refused (409) without it - and read
+  **page by page** like a scanned PDF: Java's ImageIO reads TIFF (baseline, LZW, PackBits, Deflate, CCITT G3/G4, JPEG
+  - no new dependency), `DocumentImages.pages` decodes one page at a time, and the reading is joined as "--- Page n
+  ---" per page, at most 200 pages (`MAX_READ_PAGES`); the pages after them are named in one closing line, "--- Pages
+  201 to 350 not read: a document is read up to page 200 ---". A TIFF of **one page reads like any image**, without a
+  page marker - the marker would tell nothing. A page that cannot be decoded (a compression Java does not read - JBIG,
+  JPEG 2000 -, a broken page, one too large) is named "(This page could not be read.)" under its marker and the
+  others are read - like a PDF page PDFBox cannot draw; a TIFF without one readable page fails like an unreadable
+  image, before any page is paid. Another image type has one page, whatever it holds (an animated GIF's frames are no
+  pages). Example of a TIFF of three pages whose second cannot be read:
+
+  ```
+  --- Page 1 ---
+  Lieferschein 4711 ...
+
+  --- Page 2 ---
+  (This page could not be read.)
+
+  --- Page 3 ---
+  ...
+  ```
 - Its instructions: transcribe all text exactly (headings, lists, tables as Markdown), then describe every drawing,
   sketch, diagram and photo in detail - positions, directions, movements, labels - in the language of the image.
 - When: the upload stores Tika's text and keeps the **original file** (file storage, `<tenant>/documents/<id>`); the
@@ -432,10 +454,14 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
   whose files were stored in the other order would wait for good; failed, a push of the file heals it.
 - **Images are never held at their full size**: an image is decoded at about the size a model gets (every n-th pixel,
   `DocumentImages.MAX_EDGE`), one that declares more than 200 megapixels is refused before it is decoded (a few
-  kilobytes of PNG may declare gigabytes), and a PDF page is rendered at 120 dpi or less, at most `MAX_EDGE` pixels
+  kilobytes of PNG may declare gigabytes) - for a TIFF page by page -, and a PDF page is rendered at 120 dpi or less, at most `MAX_EDGE` pixels
   long, whatever size it declares. PDFBox decodes an image inside a PDF at its full declared size, so a PDF holding one
   (or its mask) of more than 40 megapixels is refused before it is decoded (an A4 page scanned at 600 dpi has 35). The
-  same for the chat's files. In a document such a page - or one PDFBox cannot draw at all (a broken colour space or
+  same for the chat's files. Java's TIFF reader decodes a strip (or tile) of a page whole before it takes every n-th
+  pixel, and a scanner often stores a page as one strip: a TIFF page whose strip would decode to more than 128 MB
+  (`DocumentImages.MAX_TIFF_STRIP_BYTES` - an A4 page at 600 dpi in colour in one strip is about 105 MB) is refused
+  before it is decoded, and a TIFF's pages are counted along its chain of page directories up to 10,000
+  (`MAX_COUNTED_PAGES`) - Java's own count follows a chain that leads in a circle for ever. In a document such a page - or one PDFBox cannot draw at all (a broken colour space or
   image, a runtime exception in PDFBox) - is not read and keeps its own text (a warning in the log): the other pages
   are read and the document becomes ready - failing it would pay the pages read before it again on every retry, and
   fail again.
@@ -792,6 +818,10 @@ conversation; the client software has the same as the users.
     2048 pixels on the longest edge (larger only costs tokens);
   - a **scanned PDF** - less than 50 characters of text per page - as one such image per page (PDFBox renders them,
     120 dpi, at most 20 pages);
+  - a **TIFF** as one such image per page, at most 20 pages like a scanned PDF (400 `chatFile.scanTooManyPages`
+    above); a page that cannot be decoded refuses the file (400) - the model gets all pages with one read, nothing is
+    paid yet. The question's file list says "N pages", `read_file` labels them "Page n of ...". A browser shows no
+    TIFF: the chat offers it as a download, never as a preview (`chat-image.util.ts`);
   - **audio** (any `audio/*` ffmpeg reads - MP3, M4A, WAV, OGG, ...) as a small copy for the models
     (`MediaConverter`, ffmpeg): MP3 mono 16 kHz 32 kbit/s (what Gemini and OpenAI read). A copy above 20 MB (what the
     providers take inline - about 80 minutes) is refused;

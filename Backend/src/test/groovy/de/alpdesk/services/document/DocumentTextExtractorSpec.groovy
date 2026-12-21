@@ -451,6 +451,16 @@ class DocumentTextExtractorSpec extends Specification {
         archive
     }
 
+    def "a TIFF is recognised by its content - #compression - and is no type Tika reads text of"() {
+        expect:
+        extractor.detect("scan", Tiffs.tiff(["Musterfirma"], compression)) == "image/tiff"
+        !DocumentTextExtractor.ALLOWED.containsKey("image/tiff")
+        DocumentImages.IMAGES.contains("image/tiff")
+
+        where:
+        compression << [Tiffs.CCITT_G4, Tiffs.LZW]
+    }
+
     def "a knowledge source leaves out what its name says cannot be read: #name"() {
         expect:
         DocumentTextExtractor.readableByName(name, imagesRead) == readable
@@ -475,6 +485,9 @@ class DocumentTextExtractorSpec extends Specification {
         "schulung.ppt"     | false      || true
         "anfrage.eml"      | false      || true
         "anfrage.MSG"      | false      || true
+        "fax.tif"          | false      || false
+        "fax.tif"          | true       || true
+        "SCAN.TIFF"        | true       || true
         "einstellung.conf" | false      || false
         "ohne-endung"      | false      || false
         "punkt."           | false      || false

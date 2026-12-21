@@ -4,6 +4,7 @@ import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.document.MimeMails
 import de.alpdesk.services.document.OldOffice
+import de.alpdesk.services.document.Tiffs
 import de.alpdesk.services.document.OutlookMail
 import io.micronaut.core.type.Argument
 import io.micronaut.http.HttpRequest
@@ -190,6 +191,36 @@ class DocumentApiSpec extends Specification {
         kind  | name          | content                                                         | type                         | text
         "EML" | "wartung.eml" | MimeMails.eml(text: "Der Brenner wird im April gewartet.")      | "message/rfc822"             | "Der Brenner wird im April gewartet."
         "MSG" | "wartung.msg" | OutlookMail.msg(subject: "Wartung der Anlage", from: ["Anna Beispiel", "anna@musterfirma.example.com"], body: "Der Kompressor wird im Mai gewartet.") | "application/vnd.ms-outlook" | "Der Kompressor wird im Mai gewartet."
+    }
+
+    def "a TIFF pushed is read page by page by the scan reader - pushed again unchanged it is not read again"() {
+        given:
+        def tenant = api.tenant()
+        def token = userWithModel(tenant)
+        api.call(token, "PUT", "/tenant/admin/provider-keys/GEMINI", [apiKey: "own-gemini-key-12"])
+        api.allow(tenant.id, api.chatModel("GEMINI", [readsScans: true]))
+        def key = apiKey(tenant)
+        def fax = Tiffs.pages(2)
+
+        when:
+        def created = pushBytes(key, "lieferschein.tif", fax, "dms-4711")
+
+        then:
+        created.status == HttpStatus.CREATED
+        created.body.contentType == "image/tiff"
+        awaitDocument(tenant, created.body.id).status == "READY"
+        fake.chats.size() == 2
+        fake.embeddings.size() == 1
+
+        when: "the same file again"
+        def unchanged = pushBytes(key, "lieferschein.tif", fax, "dms-4711")
+
+        then: "neither read nor embedded again"
+        unchanged.status == HttpStatus.OK
+        unchanged.body.id == created.body.id
+        unchanged.body.status == "READY"
+        fake.chats.size() == 2
+        fake.embeddings.size() == 1
     }
 
     def "an OLE2 file that is neither Word, Excel nor PowerPoint is refused with 415 - whatever its name"() {

@@ -15,8 +15,8 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 
 /**
- * Images and PDF pages for a model: never held in memory at their full size - an image or a page may declare any size
- * in a few kilobytes.
+ * Images, TIFF pages and PDF pages for a model: never held in memory at their full size - an image or a page may
+ * declare any size in a few kilobytes.
  */
 class DocumentImagesSpec extends Specification {
 
@@ -71,6 +71,108 @@ class DocumentImagesSpec extends Specification {
         then:
         def e = thrown(ServiceException)
         e.message == "The image is too large - at most 40 megapixels"
+    }
+
+    def "a TIFF's pages are read one by one - #compression"() {
+        given:
+        def tiff = Tiffs.tiff(["Wartung Kran 2", "Prüfung Hebebühne", "Lager Halle 1"], compression)
+
+        when:
+        def pages = DocumentImages.pages(tiff)
+        def count = pages.count()
+        def first = ImageIO.read(new ByteArrayInputStream(pages.pageAsJpeg(1)))
+        def third = ImageIO.read(new ByteArrayInputStream(pages.pageAsJpeg(3)))
+        pages.close()
+
+        then:
+        count == 3
+        [first.width, first.height] == [400, 120]
+        [third.width, third.height] == [400, 120]
+
+        and: "an image is read as its first page"
+        ImageIO.read(new ByteArrayInputStream(DocumentImages.imageAsJpeg(tiff))).width == 400
+
+        where:
+        compression << [Tiffs.CCITT_G4, "CCITT T.4", "CCITT RLE", Tiffs.LZW, "PackBits", "Deflate", "JPEG"]
+    }
+
+    def "every other image has one page - an animated GIF's frames are no pages"() {
+        given:
+        def writer = ImageIO.getImageWritersByFormatName("gif").next()
+        def gif = new ByteArrayOutputStream()
+        ImageIO.createImageOutputStream(gif).withCloseable { stream ->
+            writer.output = stream
+            writer.prepareWriteSequence(null)
+            3.times { writer.writeToSequence(new javax.imageio.IIOImage(new BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), null, null), null) }
+            writer.endWriteSequence()
+        }
+
+        expect:
+        DocumentImages.pages(gif.toByteArray()).withCloseable { it.count() } == 1
+        DocumentImages.pages(png(30, 20)).withCloseable { it.count() } == 1
+    }
+
+    def "a TIFF page declaring #declared is refused before it is decoded"() {
+        given: "a TIFF of a few kilobytes whose first page says it is larger than it is"
+        def tiff = Tiffs.withTag(Tiffs.withTag(Tiffs.withTag(Tiffs.tiff(["Musterfirma"], compression), 1,
+                Tiffs.IMAGE_WIDTH, size), 1, Tiffs.IMAGE_LENGTH, size), 1, Tiffs.ROWS_PER_STRIP, size)
+
+        when:
+        DocumentImages.pages(tiff).withCloseable { it.pageAsJpeg(1) }
+
+        then:
+        def e = thrown(ServiceException)
+        e.message == message
+
+        where:
+        declared                                          | compression     | size   || message
+        "more than 200 megapixels"                        | Tiffs.CCITT_G4  | 40_000 || "The image is too large - at most 200 megapixels"
+        "a strip of 190 MB (8,000 x 8,000 in colour)"     | Tiffs.LZW       | 8_000  || "A page of the image is stored in a block of more than 128 MB"
+    }
+
+    def "a TIFF page Java cannot decode (#reason) is refused - the pages around it are read"() {
+        given:
+        def tiff = Tiffs.withTag(Tiffs.pages(3), 2, tag, value)
+
+        when:
+        def pages = DocumentImages.pages(tiff)
+
+        then:
+        pages.count() == 3
+        pages.pageAsJpeg(1).length > 0
+        pages.pageAsJpeg(3).length > 0
+
+        when:
+        pages.pageAsJpeg(2)
+
+        then:
+        def e = thrown(ServiceException)
+        e.message == "The image could not be read"
+
+        cleanup:
+        pages?.close()
+
+        where:
+        reason                                  | tag                 | value
+        "a compression it does not know: JBIG"  | Tiffs.COMPRESSION   | Tiffs.JBIG
+        "its data beyond the end of the file"   | Tiffs.STRIP_OFFSETS | 10_000_000
+    }
+
+    def "a TIFF whose last page points back to the first is counted up to a limit - not for ever"() {
+        given:
+        def tiff = Tiffs.circular(Tiffs.pages(2))
+
+        expect:
+        DocumentImages.pages(tiff).withCloseable { it.count() } == DocumentImages.MAX_COUNTED_PAGES
+    }
+
+    def "a file of no image Java reads is refused"() {
+        when:
+        DocumentImages.pages("Musterfirma".getBytes("UTF-8"))
+
+        then:
+        def e = thrown(ServiceException)
+        e.message == "The image could not be read"
     }
 
     private static byte[] png(int width, int height) {

@@ -128,7 +128,7 @@ so the gap is seen.
 | KNOW-02 | Upload a single document (up to 50 MB), embedded in the background | both | walk B4 |
 | KNOW-03 | Allowed types by content: PDF, DOCX, ODT, RTF, TXT, `.log`, Markdown, HTML, PPTX, XLSX, ODS, CSV and the old DOC, XLS, PPT; mails (EML, MSG) as header block and text, their attachments named, not read; others refused (415), an OLE2 file of another kind too; password-protected Office files refused (400); oversized Office part or compressed drawing refused | both | walk B4, C4 |
 | KNOW-04 | ZIP import with folders (paths as keys, folder column), result dialog per file (CREATED / REPLACED / UNCHANGED / DUPLICATE / SKIPPED); re-import replaces changed, leaves unchanged | both | walk B5, C4 |
-| KNOW-05 | Images (PNG, JPEG, GIF, BMP) and scanned PDF pages read by the catalog's scan-reading chat model before embedding; refused without it | both | walk B4, C4 |
+| KNOW-05 | Images (PNG, JPEG, GIF, BMP, TIFF - a TIFF page by page, up to 200 pages, a page that cannot be read named) and scanned PDF pages read by the catalog's scan-reading chat model before embedding; refused without it | both | walk B4, C4 |
 | KNOW-06 | "Erneut versuchen" for a failed document (or one stuck > 30 min) | both | **specs only** - no step yet |
 | KNOW-07 | "Alle Dokumente neu einbetten" (confirmed, costs like a new upload) | both | walk B6 |
 | KNOW-08 | Delete a document | both | walk B6 |

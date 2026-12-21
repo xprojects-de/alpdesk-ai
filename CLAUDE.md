@@ -30,7 +30,8 @@ and, for running an installation, [Backend/podman/public/README.md](Backend/podm
   automatically; Apache Tika extracts their text internally - it is not offered as an endpoint of its own (decided
   6 October 2026). Only an agreed list of file types is read (PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX,
   ODS, CSV, and the old DOC, XLS, PPT and the mails EML, MSG - attachments named, not read - since 21 December 2026),
-  recognised by content; images and scanned pages are read by the catalog's image model before embedding.
+  recognised by content; images (PNG, JPEG, GIF, BMP, and TIFF page by page since 21 December 2026) and scanned pages
+  are read by the catalog's image model before embedding.
 
 Earlier versions used ChromaDB; pgvector replaces it.
 

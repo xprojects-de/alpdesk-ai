@@ -4,7 +4,8 @@
     python3 -I devtools/general-chat-test/walk/make.py
 
 Standard library, plus macOS `say` and `ffmpeg` for the spoken note and the clip (left as they are when one of the two
-is missing) and macOS `textutil` for the old Word file (left as it is without it). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
+is missing), macOS `textutil` for the old Word file and `sips` and `tiffutil` for the TIFF scan (each left as it is
+without them). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
 the walk looks for in the answer - a file read wrongly or not at all shows at once.
 """
 import email.message
@@ -115,6 +116,47 @@ def old_word(name, html):
     source.unlink()
 
 
+def simple_pdf(lines):
+    """A PDF of one A4 page with these lines in Helvetica - only for the TIFF scan below, made from it."""
+    content = "BT /F1 18 Tf 50 760 Td 24 TL " + " ".join(f"({line}) '" for line in lines) + " ET"
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> "
+               "/Contents 4 0 R >>",
+               f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out
+
+
+def tiff_scan(name, pages):
+    """A TIFF of several pages, as a scanner or fax files them - each page drawn by macOS's sips (LZW) from a PDF of
+    its lines, joined by tiffutil; nothing else here writes one."""
+    if not shutil.which("sips") or not shutil.which("tiffutil"):
+        print(f"sips or tiffutil missing - {name} left as it is")
+        return
+    parts = []
+    for number, lines in enumerate(pages, 1):
+        source = OUT / f"{name}-{number}.pdf"
+        source.write_bytes(simple_pdf(lines))
+        part = OUT / f"{name}-{number}.tif"
+        subprocess.run(["sips", "-s", "format", "tiff", "-s", "formatOptions", "lzw", str(source), "--out", str(part)],
+                       check=True, stdout=subprocess.DEVNULL)
+        source.unlink()
+        parts.append(part)
+    subprocess.run(["tiffutil", "-cat", *map(str, parts), "-out", str(OUT / name)], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for part in parts:
+        part.unlink()
+
+
 def mail(name, subject, text, attachments):
     """A mail as an .eml (standard library) - its attachments named in the document, not read."""
     message = email.message.EmailMessage(policy=email.policy.SMTP)
@@ -174,6 +216,9 @@ def main():
     mail("wartungsanfrage.eml", "Tausch der Hydraulikpumpe H7",
          "Guten Tag,\n\ndie Hydraulikpumpe H7 wird am 14. April getauscht. Prüfmarke RUNDGANG-EML-14.\n\nGrüße\nAnna Beispiel\n",
          {"angebot-pumpe.pdf": b"%PDF-1.4 RUNDGANG-NICHT-GELESEN"})
+    tiff_scan("lieferschein-scan.tif", [
+        ["Lieferschein 2026-118 der Musterfirma", "Seite 1 von 2", "Hydraulikoel HLP 46: 4 Kanister zu 20 Liter"],
+        ["Lieferschein 2026-118 - Seite 2 von 2", "Empfang bestaetigt: Lager Halle 1", "Pruefmarke RUNDGANG-TIF-46"]])
     text("lieferzeiten.csv", "Lieferant;Artikel;Tage\nMuster Stahl GmbH;Blech 2 mm;9\nBeispiel Hydraulik AG;"
                              "Schlauch H7;21\nProbe Normteile KG;Bolzen;4\n")
     text("geheim-gehaltsband.md",

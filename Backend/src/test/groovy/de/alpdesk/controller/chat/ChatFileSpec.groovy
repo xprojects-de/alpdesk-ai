@@ -6,6 +6,7 @@ import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.chat.ChatFileService
 import de.alpdesk.services.document.MimeMails
 import de.alpdesk.services.document.OutlookMail
+import de.alpdesk.services.document.Tiffs
 import de.alpdesk.services.tenant.TenantDatabases
 import dev.langchain4j.data.message.ImageContent
 import dev.langchain4j.data.message.SystemMessage
@@ -272,6 +273,25 @@ class ChatFileSpec extends Specification {
         read.any { it.contains("Der Kompressor wird im Mai gewartet.") }
     }
 
+    def "a TIFF in the chat is read page by page - the model gets every page as an image"() {
+        given:
+        def model = api.chatModel()
+        def token = userWithKeys(api.tenant(), model)
+
+        when:
+        def uploaded = api.chatUpload(token, ["fax.tif": Tiffs.tiff(["Lieferschein 4711", "Seite zwei", "Seite drei"], Tiffs.CCITT_G4)])
+        def result = api.ask(token, [conversationId: uploaded.conversation.id, modelId: model.id, message: "Was steht drin?"])
+
+        then:
+        uploaded.files*.contentType == ["image/tiff"]
+        uploaded.files*.imageCount == [3]
+        def list = ((fake.chats.first().messages.last() as UserMessage).contents().first() as dev.langchain4j.data.message.TextContent).text()
+        list.contains('"fax.tif" (image/tiff, ') && list.contains(" bytes, 3 pages)")
+        result.answer.content == "Antwort auf: Was steht drin? (Auszüge: 0) (Bilder: 3)"
+        def read = fake.chats.last().messages.find { it instanceof ToolExecutionResultMessage } as ToolExecutionResultMessage
+        read.text() == 'The 3 pages of "fax.tif" follow the tool results as images.'
+    }
+
     def "uploads are refused: #reason"() {
         given:
         def token = userWithKeys(api.tenant())
@@ -292,6 +312,8 @@ class ChatFileSpec extends Specification {
         "a document without text"    | ["a.txt": "   ".getBytes()]                                            | HttpStatus.BAD_REQUEST
         "an encrypted mail"          | ["a.eml": MimeMails.raw(["Subject: Geheim", "Content-Type: application/pkcs7-mime; smime-type=enveloped-data"], "MIIB")] | HttpStatus.BAD_REQUEST
         "a scan of too many pages"   | ["scan.pdf": scannedPdf(21)]                                           | HttpStatus.BAD_REQUEST
+        "a TIFF of too many pages"   | ["fax.tif": Tiffs.pages(21)]                                           | HttpStatus.BAD_REQUEST
+        "a TIFF with a broken page"  | ["fax.tif": Tiffs.withTag(Tiffs.pages(2), 2, Tiffs.COMPRESSION, Tiffs.JBIG)] | HttpStatus.BAD_REQUEST
         "too much text"              | ["a.txt": ("Wort " * 400_001).getBytes()]                              | HttpStatus.BAD_REQUEST
         "too many files at once"     | (1..11).collectEntries { ["f${it}.txt".toString(), "Text".getBytes()] } | HttpStatus.BAD_REQUEST
     }

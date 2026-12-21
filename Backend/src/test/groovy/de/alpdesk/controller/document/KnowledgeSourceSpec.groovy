@@ -6,6 +6,7 @@ import de.alpdesk.services.document.MimeMails
 import de.alpdesk.services.document.OldOffice
 import de.alpdesk.services.document.OutlookMail
 import de.alpdesk.services.document.SourceApi
+import de.alpdesk.services.document.Tiffs
 import de.alpdesk.services.document.SourceSync
 import de.alpdesk.services.task.FakeStoreClient
 import io.micronaut.context.annotation.Property
@@ -276,6 +277,33 @@ class KnowledgeSourceSpec extends Specification {
         second.lastAdded == 1
         second.lastRefused == 0
         sources.documents(setup.token, source.id).keySet() == ["scan.pdf"] as Set
+    }
+
+    def "a source leaves TIFFs out while the tenant has no image model - with one it reads them page by page"() {
+        given:
+        def setup = sources.tenant()
+        String base = setup.base
+        fake.put("${base}/fax.tif", Tiffs.pages(2))
+        fake.put("${base}/Scans/LIEFERSCHEIN.TIFF", Tiffs.pages(1, Tiffs.LZW))
+
+        when:
+        def source = sources.source(setup)
+
+        then: "left out by their extension - not read, not refused"
+        source.openFiles == 0
+        source.lastSkipped == 2
+
+        when: "the tenant gets an image model"
+        api.call(setup.token, "PUT", "/tenant/admin/provider-keys/GEMINI", [apiKey: "own-gemini-key-12"])
+        api.allow(setup.tenant.id, api.chatModel("GEMINI", [readsScans: true]))
+        def done = sources.run(setup.token, source.id)
+        def documents = sources.documents(setup.token, source.id)
+
+        then: "one call of the image model per page"
+        done.lastAdded == 2
+        documents.keySet() == ["fax.tif", "Scans/LIEFERSCHEIN.TIFF"] as Set
+        documents.values().every { it.status == "READY" && it.contentType == "image/tiff" }
+        models.chats.size() == 3
     }
 
     def "a file over 50 MB and a path over 500 characters are refused without reading them"() {

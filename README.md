@@ -27,7 +27,7 @@ in `Frontend/src/i18n/en.json` and `de.json`; code and documentation are English
   the tenants, the model catalog and prices.
 - **The company's knowledge in the chat.** Documents - one by one, as a ZIP archive with folders, or pushed by the
   company's software - are read (PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT,
-  mails as EML and MSG - their attachments named, not read; images and scanned pages through an image model), embedded and found by every user in the chat without seeing the list
+  mails as EML and MSG - their attachments named, not read; images - TIFF page by page - and scanned pages through an image model), embedded and found by every user in the chat without seeing the list
   ([AI features](docs/architecture/ai-features.md)).
 - **A chat that works with files.** Files in the conversation (text, images, scans, audio, video), files created as
   answers (DOCX, XLSX, PDF, CSV, ...), chat templates, and an agent loop with tools.

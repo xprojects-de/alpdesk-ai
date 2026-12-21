@@ -186,12 +186,12 @@
         "noText": "Die Datei enthält keinen Text",
         "notFound": "Datei nicht gefunden",
         "pdfNotCreated": "Das PDF konnte nicht erstellt werden",
-        "scanTooManyPages": "Ein gescanntes PDF darf höchstens {{max}} Seiten haben",
+        "scanTooManyPages": "Ein Scan (ein PDF ohne Text, ein TIFF) darf höchstens {{max}} Seiten haben",
         "tooLarge": "Eine Datei darf höchstens {{maxMb}} MB haben, ein Video {{videoMaxMb}} MB",
         "tooMany": "Höchstens {{max}} Dateien auf einmal",
         "tooManyImages": "Eine Datei darf höchstens {{max}} Bilder (Seiten eines Scans) enthalten",
         "tooMuchText": "Eine Datei darf höchstens {{max}} Zeichen Text enthalten",
-        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, Audio, Video",
+        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, TIFF, Audio, Video",
         "uploadTooLarge": "Die Dateien eines Uploads dürfen zusammen höchstens {{maxMb}} MB groß sein",
         "videoNeedsSandbox": "Ein Video kann nur mit der Code-Ausführung untersucht werden - ein Administrator trägt dafür die Sandbox beim Mandanten ein",
         "videoNeedsVideoSandbox": "Die Code-Ausführung dieser Firma untersucht keine Videos - ein Administrator gibt ihr die Video-Sandbox",
@@ -245,6 +245,7 @@
       },
       "image": {
         "tooLarge": "Das Bild ist zu groß - höchstens {{maxMegapixels}} Megapixel",
+        "stripTooLarge": "Eine Seite des Bildes ist in einem Block von mehr als {{maxMb}} MB gespeichert - sie kann nicht gelesen werden",
         "unreadable": "Das Bild konnte nicht gelesen werden"
       },
       "key": {

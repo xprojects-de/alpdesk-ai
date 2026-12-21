@@ -16,6 +16,7 @@ describe("chat-file.util", () => {
         expect(chatFileIcon("message/rfc822", "anfrage.eml")).toBe("mail");
         expect(chatFileIcon("application/vnd.ms-outlook", "anfrage.msg")).toBe("mail");
         expect(chatFileIcon("application/octet-stream", "ANFRAGE.MSG")).toBe("mail");
+        expect(chatFileIcon("image/tiff", "fax.tif")).toBe("image");
         expect(chatFileIcon("text/plain", "notiz.txt")).toBe("description");
         expect(chatFileIcon("application/zip", "demo-project.zip")).toBe("folder_zip");
         expect(chatFileIcon("application/octet-stream", "export.tgz")).toBe("folder_zip");

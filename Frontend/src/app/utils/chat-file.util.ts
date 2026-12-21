@@ -25,6 +25,8 @@ export const CHAT_FILE_ACCEPT = [
     ".jpeg",
     ".gif",
     ".bmp",
+    ".tif",
+    ".tiff",
     // Audio: the backend reads any format ffmpeg reads; video: the code execution examines it. The common ones.
     ".mp3",
     ".m4a",

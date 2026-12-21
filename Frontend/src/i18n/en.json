@@ -186,12 +186,12 @@
         "noText": "The file contains no text",
         "notFound": "File not found",
         "pdfNotCreated": "The PDF could not be created",
-        "scanTooManyPages": "A scanned PDF may have at most {{max}} pages",
+        "scanTooManyPages": "A scan (a PDF without text, a TIFF) may have at most {{max}} pages",
         "tooLarge": "A file may have at most {{maxMb}} MB, a video {{videoMaxMb}} MB",
         "tooMany": "At most {{max}} files at once",
         "tooManyImages": "A file may have at most {{max}} images (pages of a scan)",
         "tooMuchText": "A file may have at most {{max}} characters of text",
-        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, audio, video",
+        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, TIFF, audio, video",
         "uploadTooLarge": "The files of one upload may have at most {{maxMb}} MB together",
         "videoNeedsSandbox": "A video can only be examined with the code execution - an admin enters its sandbox at the tenant",
         "videoNeedsVideoSandbox": "The company's code execution examines no videos - an admin gives it the video sandbox",
@@ -245,6 +245,7 @@
       },
       "image": {
         "tooLarge": "The image is too large - at most {{maxMegapixels}} megapixels",
+        "stripTooLarge": "A page of the image is stored in a block of more than {{maxMb}} MB - it cannot be read",
         "unreadable": "The image could not be read"
       },
       "key": {

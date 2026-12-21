@@ -34,7 +34,8 @@ Nothing in it is specific to one kind of server or device (decided 27 October 20
    the pattern passes over count too; a cancel stops it at once). Left out: names
    starting with `.` (hidden, `RemoteFile.isHidden`), files the pattern does not match,
    and - counted as `last_skipped`, not read - **files whose extension is not one of an allowed type**
-   (`DocumentTextExtractor.readableByName`; images only while the tenant has an image model). The extensions live
+   (`DocumentTextExtractor.readableByName`; images - `.tif` and `.tiff` too since 21 December 2026, read page by page,
+   one model call each - only while the tenant has an image model). The extensions live
    with the allowed types in `DocumentTextExtractor.TYPES`, the one place they are named; `.log` is read as text
    (`text/x-log`), `.eml` and `.msg` as mails (since 21 December 2026, their attachments named, not read). The check
    by content stays the gate - the extension only leaves files out. A mail filed as `.eml` or `.msg` reads like the

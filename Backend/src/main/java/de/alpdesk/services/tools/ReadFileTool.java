@@ -88,7 +88,10 @@ public class ReadFileTool implements ChatTool {
             return ToolResult.error("\"" + file.fileName() + "\" " + file.expiredNote());
         }
         if (file.contentType().startsWith("image/")) {
-            return images(file, files.storedImages(file), 1, "The image \"" + file.fileName() + "\" follows the tool results.");
+            List<byte[]> pages = files.storedImages(file);
+            return images(file, pages, 1, pages.size() > 1
+                    ? "The " + pages.size() + " pages of \"" + file.fileName() + "\" follow the tool results as images."
+                    : "The image \"" + file.fileName() + "\" follows the tool results.");
         }
         String mode = arguments.optionalString("mode");
         return switch (mode == null ? "AUTO" : mode.trim().toUpperCase(Locale.ROOT)) {

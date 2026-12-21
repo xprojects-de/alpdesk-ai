@@ -5,6 +5,7 @@ import de.alpdesk.repositories.task.TaskRunRepository
 import de.alpdesk.repositories.tenant.TenantRepository
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.document.Tiffs
 import de.alpdesk.services.mcp.FakeMcpSoftware
 import de.alpdesk.services.tenant.TenantDatabases
 import io.micronaut.context.annotation.Property
@@ -223,6 +224,27 @@ class TaskDocumentsSpec extends Specification {
         and: "and not read again - the run after it has nothing left"
         (second.run as Map).state == "DONE"
         (((second.steps as List<Map>)[0].result as Map).documents as List<Map>).isEmpty()
+    }
+
+    def "a TIFF is read page by page by the image model, like an upload - a broken page named as not read"() {
+        given:
+        def setup = tasks.tenant()
+        api.allow(setup.tenant.id, api.chatModel("GEMINI", [readsScans: true]))
+        store.put("${INBOX}/fax.tif", Tiffs.withTag(Tiffs.pages(3), 2, Tiffs.COMPRESSION, Tiffs.JBIG))
+        def task = tasks.create(setup.token, documents([folder: "inbox", pattern: "'*.tif'"]))
+
+        when:
+        def run = tasks.awaitRun(setup.token, task.id, tasks.start(setup.token, task.id))
+
+        then:
+        (run.run as Map).state == "DONE"
+        def document = (((run.steps as List<Map>)[0].result as Map).documents as List<Map>)[0]
+        document.name == "fax.tif"
+        document.problem == null
+        document.fileId != null
+        models.chats.findAll { (it.messages[0] as dev.langchain4j.data.message.SystemMessage).text().startsWith("You turn an image") }
+                .collect { ((it.messages[1] as dev.langchain4j.data.message.UserMessage).contents()[0] as dev.langchain4j.data.message.TextContent).text() } ==
+                ["Page 1 of \"fax.tif\":", "Page 3 of \"fax.tif\":"]
     }
 
     def "a document the store refuses to read is reported and read again by the next run - the others are read"() {

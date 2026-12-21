@@ -362,6 +362,8 @@ public class ChatFileService {
                 text.append(", created by you");
             } else if (file.imageCount() > 0 && !file.contentType().startsWith("image/")) {
                 text.append(", scanned: ").append(file.imageCount()).append(" page images, no text");
+            } else if (file.imageCount() > 1) {
+                text.append(", ").append(file.imageCount()).append(" pages");
             } else if (file.isAudio()) {
                 text.append(transcripts.contains(file.id()) ? ", transcript available" : ", no transcript");
             }
