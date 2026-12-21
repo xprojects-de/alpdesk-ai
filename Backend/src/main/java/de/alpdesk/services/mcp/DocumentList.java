@@ -36,6 +36,11 @@ import java.util.Objects;
 public class DocumentList {
 
     static final int PAGE = 200;
+    /**
+     * The folders an overview names at most, the largest ones: a knowledge source on a mailbox has a folder per
+     * message, one on a customers' folder a folder per customer - thousands of lines no MCP client takes.
+     */
+    static final int MAX_FOLDERS = 200;
     static final String COMPANY_KNOWLEDGE = "Company knowledge";
     /** How the folder overview names the documents without a folder - and how the folder argument asks for them. */
     static final String NO_FOLDER = "(no folder)";
@@ -64,7 +69,7 @@ public class DocumentList {
     private record Group(String label, @Nullable Long areaId) {
     }
 
-    private record Line(Group group, ListedDocument document, String title) {
+    private record Line(Group group, ListedDocument document) {
     }
 
     Answer list(Tenant tenant, KnowledgeScope scope, Request request) {
@@ -148,7 +153,8 @@ public class DocumentList {
 
     /**
      * The documents of these groups in group order, by path. The words are checked in SQL against path and text
-     * beginning (coarse), then here against path and title - the title exists only here.
+     * beginning (coarse), then here against path and title - the title exists only here. Without words the text's
+     * beginnings are not read here: only the page shown needs them ({@link #withTitles}).
      */
     private List<Line> lines(DataSource dataSource, List<Group> groups, @Nullable String folder, List<String> words) {
         if (groups.isEmpty()) {
@@ -156,9 +162,8 @@ public class DocumentList {
         }
         List<Line> lines = new ArrayList<>();
         for (ListedDocument document : documents.findListed(dataSource, hasCompany(groups), areaIds(groups), folder, words)) {
-            String title = title(document);
-            if (matches(document.path(), title, words)) {
-                lines.add(new Line(groupOf(groups, document.areaId()), document, title));
+            if (words.isEmpty() || matches(document.path(), title(document), words)) {
+                lines.add(new Line(groupOf(groups, document.areaId()), document));
             }
         }
         lines.sort(Comparator.<Line>comparingInt(line -> groups.indexOf(line.group()))
@@ -193,7 +198,7 @@ public class DocumentList {
 
     private String render(DataSource dataSource, List<Group> groups, List<Group> overviews, List<Line> lines,
                           boolean narrowed, int page, int pages) {
-        List<Line> shown = lines.subList((page - 1) * PAGE, Math.min(lines.size(), page * PAGE));
+        List<Line> shown = withTitles(dataSource, lines.subList((page - 1) * PAGE, Math.min(lines.size(), page * PAGE)));
         StringBuilder text = new StringBuilder();
         for (Group group : groups) {
             if (overviews.contains(group)) {
@@ -222,27 +227,60 @@ public class DocumentList {
                 .append(" finds the passages that answer a question.").toString();
     }
 
+    /** The lines of a page with their texts' beginnings, read now where the list was made without them. */
+    private List<Line> withTitles(DataSource dataSource, List<Line> shown) {
+        List<Long> missing = shown.stream().map(Line::document).filter(document -> document.beginning() == null)
+                .map(ListedDocument::id).toList();
+        if (missing.isEmpty()) {
+            return shown;
+        }
+        Map<Long, String> beginnings = documents.findBeginnings(dataSource, missing);
+        return shown.stream().map(line -> line.document().beginning() != null ? line
+                : new Line(line.group(), line.document().withBeginning(beginnings.get(line.document().id())))).toList();
+    }
+
     private String line(Line line) {
         ListedDocument document = line.document();
-        return "- \"" + document.path() + "\"" + (line.title().isEmpty() ? "" : " – " + line.title())
+        String title = title(document);
+        return "- \"" + document.path() + "\"" + (title.isEmpty() ? "" : " – " + title)
                 + " (document " + document.id() + ", " + number(document.length()) + " characters, updated "
                 + document.updatedAt().atZone(zone).toLocalDate() + ")";
     }
 
-    /** A group too large to list: its top folders with their counts, and how to list them. */
+    /**
+     * A group too large to list: its top folders with their counts, and how to list them - of more than
+     * {@value #MAX_FOLDERS} folders the largest ones, the others as a sum.
+     */
     private String overview(DataSource dataSource, Group group) {
         List<FolderCount> folders = documents.countByTopFolder(dataSource, group.areaId());
         int all = folders.stream().mapToInt(FolderCount::documents).sum();
+        List<FolderCount> named = largest(folders);
         StringBuilder text = new StringBuilder(group.label()).append(" (").append(documentCount(all))
                 .append(" - too many to list, by folder):\n");
         String example = null;
-        for (FolderCount folder : folders) {
+        for (FolderCount folder : named) {
             String name = folder.folder().isEmpty() ? NO_FOLDER : "\"" + folder.folder() + "\"";
             text.append("- ").append(name).append(": ").append(documentCount(folder.documents())).append('\n');
             example = example == null && !folder.folder().isEmpty() ? folder.folder() : example;
         }
+        if (named.size() < folders.size()) {
+            int left = all - named.stream().mapToInt(FolderCount::documents).sum();
+            text.append("- ").append(number(folders.size() - named.size())).append(" more folders: ")
+                    .append(documentCount(left)).append(" - find them with filter\n");
+        }
         return text.append("List them with folder").append(example == null ? "" : " (e.g. \"" + example + "\")")
                 .append(" or narrow down with filter.").toString();
+    }
+
+    /** At most {@value #MAX_FOLDERS} folders, those with the most documents - in the order they came, by name. */
+    private static List<FolderCount> largest(List<FolderCount> folders) {
+        if (folders.size() <= MAX_FOLDERS) {
+            return folders;
+        }
+        List<FolderCount> bySize = new ArrayList<>(folders);
+        bySize.sort(Comparator.comparingInt(FolderCount::documents).reversed());
+        List<FolderCount> kept = bySize.subList(0, MAX_FOLDERS);
+        return folders.stream().filter(kept::contains).toList();
     }
 
     private static boolean hasCompany(List<Group> groups) {

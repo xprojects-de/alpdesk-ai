@@ -267,10 +267,15 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   decoded, a `.msg` is not compressed - so a mail of 50 MB takes about three times that while it is read). **One
   layout wherever a mail comes from** - an `.eml`, an `.msg` and a mailbox store's `mail.txt` (file-stores.md
   "Mailbox") - in `de.alpdesk.mail.MailText`, the MIME walk shared with the mailbox in `de.alpdesk.mail.MimeMail`:
-  the header block (`From`, `To`, `Cc` when there is one, `Date` - received, or sent for a mail no server received -,
-  `Subject`; addresses as "Jürgen Müller <j.mueller@example.com>", names not encoded), a blank line, the text - the
+  the header block (`From`, `To`, `Cc` when there is one, `Date` - received, or sent for a mail no server received;
+  no line for a mail without a date, never a made-up one -, `Subject`; addresses as "Jürgen Müller
+  <j.mueller@example.com>", names not encoded; an Exchange sender or recipient of an `.msg` that has only its X.500
+  name is the name alone), a blank line, the text - the
   first text part, the HTML's text when there is no plain one (tags, script and style left out, a line where a
-  paragraph, block, item, row or heading ends, entities decoded; every step linear in the length) -, and, for a
+  paragraph, block, item, row or heading ends, entities decoded; every step linear in the length; parts inside parts
+  are followed `MimeMail.MAX_NESTING` (20) levels deep and left out below, with the note "(the text could not be
+  read)" if no text was found above - thousands of nested multiparts cost the mail library minutes and then the
+  stack, and anyone can send or upload a mail) -, and, for a
   document, one line naming the **attachments, which are not read**: "Attachments: a.pdf, b.xlsx - not read" (no line
   when there are none). A mail forwarded as an attachment is such an attachment - named (its file name, or its subject
   as `<subject>.eml` / `.msg`), its text not part of the document; a part embedded in an HTML text (a signature's logo:

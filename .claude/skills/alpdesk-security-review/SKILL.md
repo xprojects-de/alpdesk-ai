@@ -266,7 +266,13 @@ MCP, size limits), `Backend/podman/**` (Caddyfile, compose files, `.env.example`
    - Special care: ZIP (path traversal `..`, absolute paths, entry and total size, entry count, nested archives),
      limits checked **before** reading into memory; an Office file's parts counted while unpacked, before it is parsed
      (`DocumentTextExtractor.requireModestParts`: 200 MB a part, 500 MB all together, 10,000 parts - one limit alone
-     leaves many parts just below it); type recognised by content, not by name; the ffmpeg call (argument
+     leaves many parts just below it); the old Office formats (`.doc`, `.xls`, `.ppt` - OLE2, not a ZIP) under a
+     guard of their own before Tika parses them (`OleCompressedData.requireModest`: every zlib stream of the container
+     inflated and counted); a mail (`.eml`, `.msg` - `MailDocument`, `mail/MimeMail`) never decoding or parsing an
+     attachment, its nested parts followed `MimeMail.MAX_NESTING` levels deep and no further, its HTML reduced to text
+     by linear steps and nothing it points to fetched; a TIFF decoded one page at a time (`DocumentImages.ImagePages`:
+     a strip over `MAX_TIFF_STRIP_BYTES` refused before it is allocated, the pages counted to a limit, at most 200
+     read into the knowledge and 20 in the chat); type recognised by content, not by name; the ffmpeg call (argument
      list vs. shell, file names in arguments, timeouts, temporary files removed); storage keys never built from a user's
      file name (traversal); a downloaded file's name and content type in the response headers (header injection,
      HTML served inline from our origin); the logo (SVG with script, size, type); the context path written into

@@ -12,7 +12,7 @@ model), `scenarios.py` (a real model), a spec the skill starts, or the smoke tes
 **A new feature gets its line here in the same change** - with the step or check that runs it, or as *specs only*
 so the gap is seen.
 
-291 features: 245 run end to end, 37 specs only, 9 not run.
+299 features: 252 run end to end, 38 specs only, 9 not run.
 
 ## Sign-in & sessions
 
@@ -211,18 +211,21 @@ so the gap is seen.
 | CHAT-29 | Tenant answering through its A2A agent: every question goes to the agent, streamed status, question back ("wartet auf Ihre Antwort") answered by the next message, uploads sent along, skills as chips, model and template hidden | both | walk B11; `check.py` (the agent's part, after `setup.py a2a`) |
 | CHAT-30 | Large file handling tools `search_file` / `read_file_lines` (for files sent with a question) | both | `scenarios.py` |
 | CHAT-31 | Provider failures as readable errors (refused key, unknown model, rate limit, stalled stream, empty answer asked again once, runaway answer stopped) | both | **specs only** - no step yet |
+| CHAT-32 | The right tools for a question: a knowledge question searches the documents only (no software, no web, no code), a question for the software calls its tool, the web is searched after the documents | both | walk C4, C12, C16, B22 |
+| CHAT-33 | Code writes Office files in the sandbox - Word (python-docx), PowerPoint (python-pptx), Excel (openpyxl) - and hands them out with their type | both | walk C22 |
 
 ## Assistant settings & templates
 
 | Id | Feature | Mode | Runs in |
 |---|---|---|---|
 | ASST-01 | Instructions (up to 4000 chars) in the system prompt of every question | both | walk B7, C2 |
-| ASST-02 | Answer source: documents only / documents first (general knowledge marked) | both | walk B7 |
+| ASST-02 | Answer source: documents only / documents first (general knowledge marked) | both | walk B7, B22 |
 | ASST-03 | Creativity low/medium/high and reasoning off/low/medium/high | both | walk B7 |
 | ASST-04 | Number of search results (3-20) | both | walk B7 |
 | ASST-05 | Default model ("Standardmodell für Claude Code": MCP, A2A, API key without history, task drafts) | both | walk B7 |
 | ASST-06 | Image model choice | both | walk B7 |
 | ASST-07 | Chat templates CRUD: name, description, own instructions, any of the four settings | both | walk B7 |
+| ASST-08 | "Documents only" counts the connected software's results as the company's own: a question only a tool answers is answered through it, one neither the documents nor the software answer is refused | both | walk B22 |
 
 ## Connected software
 

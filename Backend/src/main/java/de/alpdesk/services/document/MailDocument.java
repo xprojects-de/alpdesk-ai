@@ -107,7 +107,7 @@ final class MailDocument {
         for (RecipientChunks recipient : message.getRecipientDetailsChunks()) {
             int type = recipientType(recipient);
             if (type == TO || type == CC) {
-                (type == TO ? to : cc).add(MailText.address(recipient.getRecipientName(), recipient.getRecipientEmailAddress()));
+                (type == TO ? to : cc).add(MailText.address(recipient.getRecipientName(), smtpAddress(recipient.getRecipientEmailAddress())));
             }
         }
         text.header(sender(message), to, cc, date(message), string(message, message.getMainChunks().getSubjectChunk()));
@@ -122,8 +122,15 @@ final class MailDocument {
 
     private static String sender(MAPIMessage message) {
         String email = string(message, message.getMainChunks().getEmailFromChunk());
-        // an Exchange sender's address is an X.500 name, no address anyone writes to
-        return MailText.address(string(message, message.getMainChunks().getDisplayFromChunk()), email.contains("@") ? email : null);
+        return MailText.address(string(message, message.getMainChunks().getDisplayFromChunk()), smtpAddress(email));
+    }
+
+    /**
+     * An Exchange sender's or recipient's address is an X.500 name ("/O=.../CN=RECIPIENTS/CN=..."), of which POI gives
+     * a recipient's tail - no address anyone writes to: left out, the name stands alone.
+     */
+    private static @Nullable String smtpAddress(@Nullable String email) {
+        return email != null && email.contains("@") ? email : null;
     }
 
     /** To, Cc or Bcc (1, 2, 3); a recipient that says nothing is one of To. */
@@ -135,12 +142,12 @@ final class MailDocument {
         return type.intValue();
     }
 
-    private static Instant date(MAPIMessage message) {
+    private static @Nullable Instant date(MAPIMessage message) {
         try {
             Calendar date = message.getMessageDate();
-            return date == null ? Instant.EPOCH : date.toInstant().truncatedTo(ChronoUnit.SECONDS);
+            return date == null ? null : date.toInstant().truncatedTo(ChronoUnit.SECONDS);
         } catch (ChunkNotFoundException e) {
-            return Instant.EPOCH;
+            return null;
         }
     }
 

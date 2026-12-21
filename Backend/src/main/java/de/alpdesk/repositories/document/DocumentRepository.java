@@ -299,14 +299,17 @@ public class DocumentRepository {
 
     /**
      * The READY documents of these groups - the company knowledge (withCompany) and these areas - for a list: no whole
-     * text, its length and its first {@value #LISTED_BEGINNING} characters (enough for its title). folder: only that
-     * folder and its sub-folders ("" for the documents without one), null for every folder. words: each occurs in the
-     * path or in the text's beginning, case-insensitive - a coarse cut the caller checks again against the title.
+     * text, its length and, only when words are asked for, its first {@value #LISTED_BEGINNING} characters (enough
+     * for its title) - without words every document of the folder comes back, tens of thousands in a large knowledge,
+     * and the caller reads the beginnings of the page it shows ({@link #findBeginnings}). folder: only that folder and
+     * its sub-folders ("" for the documents without one), null for every folder. words: each occurs in the path or in
+     * the text's beginning, case-insensitive - a coarse cut the caller checks again against the title.
      */
     public List<ListedDocument> findListed(DataSource dataSource, boolean withCompany, List<Long> areaIds,
                                            @Nullable String folder, List<String> words) {
         StringBuilder sql = new StringBuilder("SELECT id, folder, file_name, area_id, char_length(text) AS length, "
-                + "updated_at, left(text, " + LISTED_BEGINNING + ") AS beginning FROM document WHERE status = 'READY' "
+                + "updated_at, " + (words.isEmpty() ? "NULL" : "left(text, " + LISTED_BEGINNING + ")")
+                + " AS beginning FROM document WHERE status = 'READY' "
                 + "AND ((? AND area_id IS NULL) OR area_id = ANY(?))");
         if (folder != null) {
             sql.append(folder.isEmpty() ? " AND folder = ''" : " AND (lower(folder) = ? OR starts_with(lower(folder), ?))");
@@ -340,6 +343,23 @@ public class DocumentRepository {
             return listed;
         } catch (SQLException e) {
             throw new IllegalStateException("Could not list the documents", e);
+        }
+    }
+
+    /** The first {@value #LISTED_BEGINNING} characters of these documents' texts, by id. */
+    public Map<Long, String> findBeginnings(DataSource dataSource, List<Long> ids) {
+        String sql = "SELECT id, left(text, " + LISTED_BEGINNING + ") FROM document WHERE id = ANY(?)";
+        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setArray(1, connection.createArrayOf("bigint", ids.toArray()));
+            Map<Long, String> beginnings = new HashMap<>();
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    beginnings.put(result.getLong(1), result.getString(2));
+                }
+            }
+            return beginnings;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not read the documents' beginnings", e);
         }
     }
 
@@ -503,9 +523,13 @@ public class DocumentRepository {
     public record Upserted(Document document, boolean inserted) {
     }
 
-    /** A document as a list shows it: length in characters, the beginning of its text for its title. */
+    /** A document as a list shows it: length in characters, the beginning of its text for its title - null: not read. */
     public record ListedDocument(Long id, String folder, String fileName, @Nullable Long areaId, int length,
-                                 Instant updatedAt, String beginning) {
+                                 Instant updatedAt, @Nullable String beginning) {
+        public ListedDocument withBeginning(@Nullable String beginning) {
+            return new ListedDocument(id, folder, fileName, areaId, length, updatedAt, beginning == null ? "" : beginning);
+        }
+
         public String path() {
             return folder.isEmpty() ? fileName : folder + "/" + fileName;
         }

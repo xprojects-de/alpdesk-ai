@@ -5,7 +5,8 @@
 
 Standard library, plus macOS `say` and `ffmpeg` for the spoken note and the clip (left as they are when one of the two
 is missing), macOS `textutil` for the old Word file and `sips` and `tiffutil` for the TIFF scan (each left as it is
-without them). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
+without them), and `java` with the backend's POI for the old Excel and PowerPoint files and the Outlook message
+(OldFiles.java; left as they are without Java or before the backend was built once). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
 the walk looks for in the answer - a file read wrongly or not at all shows at once.
 """
 import email.message
@@ -157,6 +158,32 @@ def tiff_scan(name, pages):
         part.unlink()
 
 
+# What OldFiles.java needs on its class path: POI and what POI loads - from Gradle's cache, where a build of the
+# backend put them.
+POI_LIBRARIES = ["poi", "poi-scratchpad", "commons-io", "commons-codec", "commons-collections4", "commons-math3",
+                 "log4j-api"]
+
+
+def newest_jar(artifact):
+    def version(jar):
+        return [int(part) if part.isdigit() else 0 for part in jar.parent.parent.name.replace("-", ".").split(".")]
+
+    cache = pathlib.Path.home() / ".gradle" / "caches" / "modules-2" / "files-2.1"
+    jars = [jar for jar in cache.glob(f"*/{artifact}/*/*/{artifact}-*.jar") if "sources" not in jar.name]
+    return max(jars, key=version, default=None)
+
+
+def old_files():
+    """The old Excel and PowerPoint files and the Outlook message - written by OldFiles.java with POI."""
+    jars = [newest_jar(artifact) for artifact in POI_LIBRARIES]
+    if not shutil.which("java") or None in jars:
+        print("java or the backend's POI missing - the .xls, .ppt and .msg left as they are")
+        return
+    # POI writes the account's name into an Excel file: an invented one, nothing of this machine.
+    subprocess.run(["java", "-Duser.name=Musterfirma", "-Djava.awt.headless=true", "-cp", ":".join(map(str, jars)),
+                    str(HERE / "OldFiles.java"), str(OUT)], check=True)
+
+
 def mail(name, subject, text, attachments):
     """A mail as an .eml (standard library) - its attachments named in the document, not read."""
     message = email.message.EmailMessage(policy=email.policy.SMTP)
@@ -219,6 +246,7 @@ def main():
     tiff_scan("lieferschein-scan.tif", [
         ["Lieferschein 2026-118 der Musterfirma", "Seite 1 von 2", "Hydraulikoel HLP 46: 4 Kanister zu 20 Liter"],
         ["Lieferschein 2026-118 - Seite 2 von 2", "Empfang bestaetigt: Lager Halle 1", "Pruefmarke RUNDGANG-TIF-46"]])
+    old_files()
     text("lieferzeiten.csv", "Lieferant;Artikel;Tage\nMuster Stahl GmbH;Blech 2 mm;9\nBeispiel Hydraulik AG;"
                              "Schlauch H7;21\nProbe Normteile KG;Bolzen;4\n")
     text("geheim-gehaltsband.md",

@@ -32,6 +32,13 @@ public final class MimeMail {
         void add(Part part, String name) throws MessagingException, IOException;
     }
 
+    /**
+     * How deep a message's parts are followed. Anyone can send a mail: each level of nested multiparts makes the mail
+     * library search the rest of the mail, and thousands of levels cost minutes and then the stack - a real mail has
+     * three or four (mixed, alternative, related; the same again in a forwarded message).
+     */
+    static final int MAX_NESTING = 20;
+
     private final Attachments attachments;
     private final boolean forwardedRead;
     private final MailText text = new MailText();
@@ -51,27 +58,40 @@ public final class MimeMail {
             throws MessagingException, IOException {
         MimeMail mail = new MimeMail(attachments, forwardedRead);
         mail.header(message);
-        mail.collect(message, false, 0);
+        mail.collect(message, false, 0, 0);
         mail.text.noteUnreadable();
         return mail.text;
     }
 
-    /** When the message was received - or sent, for a message no server has received (an .eml). */
+    /** When the message was received - or sent, for one no server has received (an .eml); 1970 without either. */
     public static Instant received(Message message) throws MessagingException {
+        Instant date = date(message);
+        return date == null ? Instant.EPOCH : date;
+    }
+
+    private static @Nullable Instant date(Message message) throws MessagingException {
         Date date = message.getReceivedDate() != null ? message.getReceivedDate() : message.getSentDate();
-        return date == null ? Instant.EPOCH : date.toInstant().truncatedTo(ChronoUnit.SECONDS);
+        return date == null ? null : date.toInstant().truncatedTo(ChronoUnit.SECONDS);
     }
 
     private void header(Message message) throws MessagingException {
         text.header(String.join(", ", addresses(message.getFrom())), addresses(message.getRecipients(Message.RecipientType.TO)),
-                addresses(message.getRecipients(Message.RecipientType.CC)), received(message), message.getSubject());
+                addresses(message.getRecipients(Message.RecipientType.CC)), date(message), message.getSubject());
     }
 
-    private void collect(Part part, boolean embedded, int depth) throws MessagingException, IOException {
+    /**
+     * depth: forwarded messages entered (one is read); nesting: parts inside parts. What lies deeper than
+     * {@link #MAX_NESTING} is left out - noted where the text would be, if the mail gave none above it.
+     */
+    private void collect(Part part, boolean embedded, int depth, int nesting) throws MessagingException, IOException {
+        if (nesting > MAX_NESTING) {
+            text.unreadableBody();
+            return;
+        }
         if (part.isMimeType("multipart/*") && part.getContent() instanceof Multipart multipart) {
             boolean related = part.isMimeType("multipart/related");
             for (int i = 0; i < multipart.getCount(); i++) {
-                collect(multipart.getBodyPart(i), embedded || related && i > 0, depth);
+                collect(multipart.getBodyPart(i), embedded || related && i > 0, depth, nesting + 1);
             }
             return;
         }
@@ -82,7 +102,7 @@ public final class MimeMail {
             }
             text.forwarded();
             header(forwarded);
-            collect(forwarded, false, depth + 1);
+            collect(forwarded, false, depth + 1, nesting + 1);
             text.noteUnreadable();
             return;
         }

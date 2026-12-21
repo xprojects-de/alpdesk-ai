@@ -227,7 +227,10 @@ with a backreference that backtracks for seconds · the retention due while a ru
 download answered whole (200 instead of 206) or past its end (416) · Graph throttling (429 with a short and a long
 `Retry-After`) · a SharePoint token expiring during a run · a client secret expired · a document changed since it was
 read (same name) · a document the store refuses to read · a scan without an image model, then with one · a PDF with a
-text page and a scanned page · a document of a type not agreed, over 50 MB, over 20 000 lines · 51 documents in the
+text page and a scanned page · an old Office file, a mail (`.eml`, `.msg`) and a TIFF of several pages in the folder
+(read like an upload - the TIFF page by page through the image model) · a mailbox's `mail.txt` whose layout changed
+with an update (another size: `read_files` reads it from its first line, `read_documents` reads it again - once) ·
+a document of a type not agreed, over 50 MB, over 20 000 lines · 51 documents in the
 folder · the model's extract answer no JSON, a value not its type, twice, a number like `1e99999999` · a scan's unclear row
  (no image model) read again once one is assigned - same `source`, must still reach the CSV · a required field missing · a CSV with a
 header of another field order · a CSV over 20 MB · a CSV saved again as Windows-1252 by a spreadsheet · 21 files by the date placeholder · the store's switch turned off

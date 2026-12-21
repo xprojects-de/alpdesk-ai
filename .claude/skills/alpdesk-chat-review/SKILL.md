@@ -158,7 +158,10 @@ frontend specs under `utils/` (`sse`, `web-search`,
    instance going down mid-answer are texts for the model, never a failed answer; at most `CodeSessions.MAX_OUTPUT`
    characters of a call's output reach the model; what the code wrote leaves the session only through
    `view_images` / `hand_out_file`, within the answer's file limits; all three entry points get the tools alike
-   (`ask_assistant` and `/api/v1/chat` with their sent files in `data/`).
+   (`ask_assistant` and `/api/v1/chat` with their sent files in `data/`). The libraries `RunPythonTool` names are
+   the ones the image holds (`Backend/podman/sandbox/requirements.txt`): a Word, PowerPoint or Excel file the code
+   writes (python-docx, python-pptx, openpyxl) is handed out with its own type and opens; the old `.doc`, `.xls`
+   and `.ppt` are not written or read there.
    **A tenant's own sandbox image** (code-execution.md "Your own image", roadmap 59): its README (`/opt/extras/README.md`,
    `/health` `extras`, cut at 16 KB in `sessions.read_extras`) reaches the prompt verbatim under
    `ChatService.SANDBOX_README_HEADING` only when the code tools are offered (`sandboxReadme`) and every answering

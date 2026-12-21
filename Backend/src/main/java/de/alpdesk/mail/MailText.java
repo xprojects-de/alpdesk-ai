@@ -30,14 +30,18 @@ public final class MailText {
     private boolean unreadable;
 
     /** The header block of a message; addresses as people read them, a name with umlauts not encoded. */
-    public void header(String from, List<String> to, List<String> cc, Instant date, @Nullable String subject) {
+    public void header(String from, List<String> to, List<String> cc, @Nullable Instant date,
+                       @Nullable String subject) {
         text.append("From: ").append(from).append('\n')
                 .append("To: ").append(String.join(", ", to)).append('\n');
         if (!cc.isEmpty()) {
             text.append("Cc: ").append(String.join(", ", cc)).append('\n');
         }
-        text.append("Date: ").append(date).append('\n')
-                .append("Subject: ").append(subject == null ? "" : subject).append('\n');
+        // no line for a mail without a date (a draft, a generated .eml): a made-up one would be read as a fact
+        if (date != null) {
+            text.append("Date: ").append(date).append('\n');
+        }
+        text.append("Subject: ").append(subject == null ? "" : subject).append('\n');
     }
 
     /** A message forwarded as an attachment and read: its header block follows, and its own text after it. */

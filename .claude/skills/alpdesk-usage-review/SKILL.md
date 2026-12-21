@@ -72,7 +72,8 @@ asserting on usage: `grep -rln "usage" Backend/src/test/groovy`); frontend `util
 ## Key questions (every agent keeps them in mind; the report answers each one explicitly)
 
 1. **Is every provider call recorded exactly once?** Chat rounds (streamed and not, every tool round), conversation
-   titles, embedding of documents, embedding of search queries, scans and images, audio transcription, the MCP server's
+   titles, embedding of documents, embedding of search queries, scans and images (a TIFF one call per page, up to
+   200 for a document and 20 in the chat - each recorded), audio transcription, the MCP server's
    answers (`ask_assistant`) and its searches (`search_knowledge` embeds the query once and calls no chat model;
    `read_document` calls no provider), the API's answers without history, a scheduled task's agent, verify and prompt steps (every round, the
    second try after a broken answer too), its `extract` step (one call per document, the second round too, `knowledge:
@@ -114,7 +115,9 @@ asserting on usage: `grep -rln "usage" Backend/src/test/groovy`); frontend `util
    tier; the catalog refusing a tier that is not whole (`model.tierIncomplete`); the dialog sending only what it
    shows; nothing priced differently in the usage, a run's cost and the frontend's sums.
 9. **Is prompt caching asked where it pays and nowhere else?** Every round of the agent loop under one key per answer
-   (Anthropic `cacheAutomatically`, Bedrock a cache point after the last user message, OpenAI `promptCacheKey`), the
+   (Anthropic `cacheAutomatically`, Bedrock a cache point after the last user message - only for a model whose
+   catalog entry has "Caches the prompt" on (`ai_model.caches_prompt`, on by default; off for a Bedrock model that
+   refuses cache points, which otherwise reads like a refused key) -, OpenAI `promptCacheKey`), the
    model seeing the same messages and tools; single
    calls with no next round (titles, transcripts, scans, images, drafts, embeddings) never cached; Gemini and own servers
    sent nothing for it; privacy.md saying what Anthropic keeps and how long.

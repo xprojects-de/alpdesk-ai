@@ -294,12 +294,17 @@ the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMc
   - `folder`: a folder with its sub-folders (ignoring case), `(no folder)` for the documents without one.
   - **Paging**: 200 documents a page over the whole list; the answer ends with "Page 1 of n - call again with page 2".
     A page beyond the end is said ("There are only n pages"), one below 1 is a tool error (not an integer: the SDK
-    refuses it against the schema). The page is cut in Java after the filter: a filter or folder loads the matching
-    rows of the key's groups (id, path, length, date, 2,000 characters each), a tenant with several thousand documents
-    means a scan of its table and a few MB for a filter that matches almost everything - no index, none needed today.
+    refuses it against the schema). The page is cut in Java: a `folder` alone loads the matching rows without their
+    text (id, path, length, date) and reads the 2,000 characters only of the page shown
+    (`DocumentRepository.findBeginnings`) - a client software's push without folders puts tens of thousands of
+    documents under `(no folder)`; a `filter` loads the 2,000 characters of every match, which it needs for the title
+    - a scan of the table and a few MB for a filter that matches almost everything, no index, none needed today.
   - **A large group** (more than 200 documents, no `filter` and no `folder`): its top folders with their counts
     (`(no folder)` for documents without one - pushed documents often have none) and a hint to list one with `folder`
-    or narrow down with `filter`, instead of the documents. Up to 200 it lists them.
+    or narrow down with `filter`, instead of the documents. Up to 200 it lists them. Of more than 200 top folders
+    (`DocumentList.MAX_FOLDERS` - a knowledge source on a mailbox files a folder per message) the 200 with the most
+    documents are named, by name, and the others as one line with their sum ("n more folders: m documents - find them
+    with filter"): thousands of lines are more than an MCP client takes.
   - The answer ends with one sentence pointing to `read_document` (by id) and `search_knowledge`.
 - **The descriptions** (with the tenant's brand) and the server's instructions point the client to search and read for
   facts, to `list_documents` for which documents there are, and to `ask_assistant` for templates, files and the

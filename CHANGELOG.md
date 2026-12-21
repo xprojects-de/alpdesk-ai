@@ -29,7 +29,10 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   of scans costs accordingly on its first sync. Without the model a TIFF is refused like any image. In the chat a TIFF
   may have up to 20 pages, like a scanned PDF.
 - A mailbox store's `mail.txt` reads like a filed mail: a `Cc` line, names with umlauts as written, an HTML-only mail
-  with its umlauts (`&uuml;`) and line breaks. Such mails are embedded again once on a knowledge source's next run.
+  with its umlauts (`&uuml;`) and line breaks. Such mails are embedded again once on a knowledge source's next run -
+  and **read again once by a scheduled task over the mailbox**: a task that reads `mail.txt` takes them for new and
+  reports or passes on what it finds in them a second time. Pause such a task for its first run after the update, or
+  expect that one repetition.
 - **Word and PowerPoint files from code**: the assistant's Python in the sandbox can now write and read Word
   (`.docx`) and PowerPoint (`.pptx`) files, next to Excel (`.xlsx`) as before - a report or a set of slides built from
   the question's data and handed out with the answer. An installation with code execution takes it with the new

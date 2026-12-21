@@ -23,7 +23,7 @@ class OutlookMail {
     private static final int TIME = 0x0040
 
     /**
-     * A message: subject, from [name, email], to and cc lists of [name, email], date, body, html, messageClass,
+     * A message: subject, from [name, email], to and cc lists of [name, email or X.500 name], date, body, html, messageClass,
      * attachments - each [name: ..., data: bytes, contentId: ...] or [message: a map like this one].
      */
     static byte[] msg(Map mail) {
@@ -60,7 +60,9 @@ class OutlookMail {
         recipients.eachWithIndex { recipient, i ->
             def storage = directory.createDirectory(String.format("__recip_version1.0_#%08X", i))
             string(storage, 0x3001, (recipient[0] as List)[0] as String)
-            string(storage, 0x39FE, (recipient[0] as List)[1] as String)
+            // an Exchange recipient has no SMTP address, only its X.500 name ("/O=...")
+            def address = (recipient[0] as List)[1] as String
+            string(storage, address.startsWith("/") ? 0x3003 : 0x39FE, address)
             properties(storage, new byte[8], [(0x0C15 << 16 | LONG): recipient[1] as long])
         }
         attachments.eachWithIndex { attachment, i ->

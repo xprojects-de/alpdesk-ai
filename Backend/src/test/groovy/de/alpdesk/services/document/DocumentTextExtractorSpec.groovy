@@ -714,6 +714,61 @@ class DocumentTextExtractorSpec extends Specification {
         "a broken .msg"       | "kaputt.msg" | "application/vnd.ms-outlook" | "kein OLE2".bytes
     }
 
+    def "an Exchange recipient without an SMTP address is named alone - no part of its X.500 name as an address"() {
+        when:
+        def text = extractor.extract("intern.msg", OutlookMail.msg(subject: "Intern", body: "Zur Kenntnis.",
+                from: ["Anna Beispiel", "/O=MUSTERFIRMA/OU=GRUPPE/CN=RECIPIENTS/CN=ABEISPIEL"],
+                to: [["Erika Muster", "/O=MUSTERFIRMA/OU=GRUPPE/CN=RECIPIENTS/CN=EMUSTER"]],
+                cc: [["Werkstatt", "werkstatt@example.com"]])).text()
+
+        then:
+        text.contains("From: Anna Beispiel\n")
+        text.contains("To: Erika Muster\n")
+        text.contains("Cc: Werkstatt <werkstatt@example.com>\n")
+        !text.contains("CN=")
+    }
+
+    def "a mail without a date has no Date line - never a made-up one: #kind"() {
+        when:
+        def text = extractor.extract(name, content).text()
+
+        then:
+        text.contains("Subject: Entwurf")
+        !text.contains("Date:")
+        !text.contains("1970")
+
+        where:
+        kind      | name          | content
+        "an .eml" | "entwurf.eml" | "From: anna@musterfirma.example.com\r\nSubject: Entwurf\r\n\r\nNoch nicht gesendet.\r\n".bytes
+        "a .msg"  | "entwurf.msg" | OutlookMail.msg(subject: "Entwurf", body: "Noch nicht gesendet.")
+    }
+
+    def "a mail of thousands of nested parts is read at once: what lies deeper than 20 levels is left out"() {
+        given: "30 000 multiparts inside each other - each level made the mail library search the rest of the mail"
+        def levels = 30_000
+        def mail = new StringBuilder("From: anna@musterfirma.example.com\r\nSubject: Verschachtelt\r\nMIME-Version: 1.0\r\n")
+        levels.times { mail << "Content-Type: multipart/mixed; boundary=b${it}\r\n\r\n--b${it}\r\n" }
+        mail << "Content-Type: text/plain\r\n\r\nGanz innen.\r\n"
+
+        when:
+        def started = System.currentTimeMillis()
+        def text = extractor.extract("tief.eml", mail.toString().bytes).text()
+
+        then: "no text was found above the limit - said where it would be, the mail is listed all the same"
+        text.contains("Subject: Verschachtelt")
+        text.contains("(the text could not be read)")
+        !text.contains("Ganz innen")
+        System.currentTimeMillis() - started < 10_000
+    }
+
+    def "a mail nested as real ones are keeps its text and its attachment: a forwarded message inside mixed, alternative and related"() {
+        expect:
+        def text = extractor.extract("echt.eml", MimeMails.eml(text: "Anbei.", html: "<p>Anbei</p>", logo: true,
+                attachments: ["plan.pdf": "x".bytes])).text()
+        text.contains("Anbei.")
+        text.contains("Attachments: plan.pdf - not read")
+    }
+
     def "every allowed type has an extension; the refusal names them as before"() {
         expect:
         DocumentTextExtractor.TYPES.every { !it.extensions().isEmpty() }

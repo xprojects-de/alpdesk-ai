@@ -222,6 +222,8 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
         first.startsWith("Company knowledge (205 documents):\n")
         paths(first).size() == 200
         paths(first).first() == "Archiv/protokoll-001.txt"
+        first.contains('- "Archiv/protokoll-001.txt" – Protokoll 1 (document ')
+        second.contains('- "Archiv/protokoll-205.txt" – Protokoll 205 (document ')
         first.contains("\n\nPage 1 of 2 - call again with page 2.\n\n")
         paths(second) == (201..205).collect { "Archiv/protokoll-${it}.txt" }
         second.contains("\n\nPage 2 of 2.\n\n")
@@ -259,6 +261,30 @@ List them with folder (e.g. "Archiv") or narrow down with filter.
 Area "Werkstatt" (1 document):
 - "werkstatt.txt" – Drehbank""")
         !listed.contains("Page ")
+    }
+
+    def "a group of more folders than an overview names shows the largest ones - the others as a sum, found with filter"() {
+        given: "a folder per message, as a knowledge source on a mailbox files them - two of them hold more"
+        def setup = knowledgeTenant()
+        def dataSource = dataSource(setup)
+        (1..205).each { storedIn(dataSource, String.format("mail-%03d", it), "mail.txt", "Mail $it") }
+        (1..2).each { storedIn(dataSource, "mail-204", "anhang-${it}.txt", "Anhang $it") }
+        storedIn(dataSource, "mail-205", "anhang.txt", "Anhang")
+
+        when:
+        def listed = text(setup.key, [:])
+        def folders = listed.readLines().findAll { it.startsWith('- "') }
+
+        then: "200 folders by name, the two large ones among them; the five left out are of the smallest"
+        listed.startsWith("Company knowledge (208 documents - too many to list, by folder):\n")
+        folders.size() == 200
+        folders.contains('- "mail-204": 3 documents')
+        folders.contains('- "mail-205": 2 documents')
+        folders == folders.sort(false)
+        listed.contains("\n- 5 more folders: 5 documents - find them with filter\nList them with folder (e.g. \"")
+
+        and: "a folder the overview left out is still listed by its name"
+        (1..205).count { paths(text(setup.key, [folder: String.format("mail-%03d", it)])).size() >= 1 } == 205
     }
 
     def "the title comes from the text's beginning - a line cut off at its end never becomes the title"() {
