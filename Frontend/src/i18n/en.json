@@ -1655,8 +1655,8 @@
       "subtitle": "How the chat answers: the base instructions for every question, the basic settings and the templates your users choose in the chat."
     },
     "answerSource": {
-      "documentsOnly": "From the documents only",
-      "documentsFirst": "Documents first, general knowledge marked"
+      "documentsOnly": "From the documents and connected software only",
+      "documentsFirst": "Documents and connected software first, general knowledge marked"
     },
     "creativity": {
       "low": "Low (factual)",

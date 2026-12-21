@@ -658,9 +658,13 @@ call - is not built: when a module needs it.
 - **A tool result names its software**: every result of a connected software's tool in the chat starts with
   `[<connection>]` (`McpTools.execute`) - a general chat asks several topics, and a document's id (`--- From "X.pdf"
   (document 12) ---`) holds only within its topic. `SOFTWARE_RULES` (only for a question with software tools) says
-  so, and that passages a software's search tool returns are the company's documents too, cited by their file name with
-  the software's name; without documents of its own the prompt says "no documents of its own to search". A tenant
-  without connected software reads the prompt word for word as before. Passed through to MCP clients
+  so, that the tools serve the software's current records and wherever the documents do not answer the question, and
+  that passages a software's search tool returns are the company's documents too, cited by their file name with
+  the software's name; without documents of its own the prompt says "no documents of its own to search". With
+  documents, the answer source and the rule for what was not found count the software as a source of its own: "documents
+  only" means the documents and the software, and nothing is "not found" before the software was asked (decided 21
+  December 2026, ai-features.md "The system prompt"). A tenant without connected software reads the prompt word for
+  word as before. Passed through to MCP clients
   (`SoftwareMcpProxy`) results stay unchanged - and links to a web address stay links there: **the general chat over
   topic tenants gets a link where a topic's software links to a web address** (accepted by the user, 11 November
   2026): its own client fetches it only when the address is reachable from the general tenant's Zirmo, allowed by its

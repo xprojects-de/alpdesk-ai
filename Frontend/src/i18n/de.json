@@ -1655,8 +1655,8 @@
       "subtitle": "Wie der Chat antwortet: die Grundanweisung für jede Frage, die Grundeinstellungen und die Vorlagen, die Ihre Benutzer im Chat auswählen."
     },
     "answerSource": {
-      "documentsOnly": "Nur aus den Dokumenten",
-      "documentsFirst": "Dokumente zuerst, Allgemeinwissen gekennzeichnet"
+      "documentsOnly": "Nur aus Dokumenten und angebundener Software",
+      "documentsFirst": "Dokumente und angebundene Software zuerst, Allgemeinwissen gekennzeichnet"
     },
     "creativity": {
       "low": "Niedrig (sachlich)",

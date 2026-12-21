@@ -502,7 +502,7 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
   | Setting | Values (default) | Reaches the model as |
   |---|---|---|
   | instructions | text up to 4000 characters ("") | the system prompt of **every** question |
-  | answer source | `DOCUMENTS_ONLY` (default) / `DOCUMENTS_FIRST` | a rule of the system prompt: only from the documents, or the documents first and general knowledge marked as such |
+  | answer source | `DOCUMENTS_ONLY` (default) / `DOCUMENTS_FIRST` | a rule of the system prompt: only from the documents and the connected software, or both first and general knowledge marked as such |
   | creativity | `LOW` / `MEDIUM` (default) / `HIGH` | `temperature` 0.2 / 0.7 / 1.0 - within every provider's range |
   | reasoning | `OFF` / `LOW` (default) / `MEDIUM` / `HIGH` | each provider's own parameter, see below |
   | search results | 3-20 (5) | the passages one `similarity_search` returns (`KnowledgeSearch`, the candidates per side at least 20) |
@@ -540,6 +540,23 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
   The rules and their examples ("(Source: Manual.pdf)", "General knowledge:") are English, and the language rule says
   it holds whatever language the documents, the files or the instructions have: German examples made GPT-5 answer an
   English question in German (integration test of the release 1.2.0, October 2026).
+- **The connected software is an answer source like the documents** (decided 21 December 2026): what a connected
+  software's tools return is the company's own data, not general knowledge - no setting or switch for it, as with the
+  web search ("Web search", "Not an answer source but a switch next to it"). With software tools offered for the
+  question, "documents only" becomes "only from what the documents and the company's software (its tools' results)
+  say" (`DOCUMENTS_AND_SOFTWARE_ONLY_RULES`; with web search "the documents, the company's software ... and the web
+  pages found", `DOCUMENTS_SOFTWARE_AND_WEB_ONLY_RULES`); "documents first" gets a sentence that the software is asked
+  before general knowledge is added and its data never marked "General knowledge:" (`SOFTWARE_FIRST_RULES`); and what
+  a search did not find becomes `NOT_FOUND_WITH_SOFTWARE_RULES`: when the passages do not answer, or the question asks
+  for the software's records, the model calls those of the software's tools that can answer it first - none where no
+  tool fits the question, so a question about holidays does not go to a tool for invoices - and says it found nothing
+  only about the documents and the software asked. `similarity_search` still comes first. Before, a model that took the rules
+  literally searched the documents, found nothing and never called the software - a tenant whose knowledge came only
+  through its software lost it as soon as an embedding model was chosen, even with no document embedded. A tenant
+  without connected software reads these rules word for word as before. Without `similarity_search` (no embedding
+  model: "no documents of its own to search") there is still no answer source rule - the general chat over topic
+  tenants answers from its topics and, where they say nothing, from general knowledge, and the default "documents only"
+  must not turn that into "software only" unasked.
 - **What a model is sent** - only what the catalog says it takes (`ai_model.takes_temperature`, default on: reasoning
   models such as GPT-5 refuse a temperature, and so do Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 - HTTP 400
   "`temperature` is deprecated for this model", seen 17 October 2026, Sonnet 5.5 on 19 October: switch it off in the

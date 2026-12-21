@@ -15,6 +15,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- The answer source "documents only" now includes the connected software: the assistant answers from the documents
+  and from what the company's software returns, and asks the software before it says it found nothing. Before, a
+  tenant with an embedding model often got "nothing found in the documents" for data only its software holds.
 - A model on Amazon Bedrock without Bedrock's prompt caching (Qwen, Llama, Mistral, ...) refused every question in
   the chat, and the message blamed the key: the request asked Bedrock to cache the prompt, which these models do not
   know. With the new switch off they answer.
