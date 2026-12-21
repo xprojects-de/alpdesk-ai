@@ -397,9 +397,9 @@ for one, its key.
   policy does not allow it; `UnrecognizedClientException` - the key is wrong.
 
   Other models of Bedrock (Qwen, Llama, Mistral, ...) are entered the same way, with their own line in the policy
-  (`arn:aws:bedrock:*::foundation-model/qwen.*`). Switch "Caches the prompt" off for them in the catalog: only Claude
-  and Amazon Nova know Bedrock's prompt caching, another model refuses every question with `AccessDeniedException`
-  while it is on.
+  (`arn:aws:bedrock:*::foundation-model/qwen.*`). Switch "Caches the prompt" off for them in the catalog: only some
+  models know Bedrock's prompt caching (Claude and Amazon Nova among them), another model refuses every question with
+  `AccessDeniedException` while it is on.
 - **Gemini 3 behind a gateway** that speaks the OpenAI API (provider "OpenAI-compatible"): switch "Can use tools"
   off in the catalog entry. Gemini 3 sends a thought signature with every tool call and refuses the next round
   unless it comes back, which the OpenAI API has no field for - an answer fails with "failed - please try again" as

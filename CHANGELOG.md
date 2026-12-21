@@ -15,9 +15,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
-- A model on Amazon Bedrock other than Claude or Amazon Nova refused every question in the chat, and the message
-  blamed the key: the request asked Bedrock to cache the prompt, which these models do not know. With the new switch
-  off they answer.
+- A model on Amazon Bedrock without Bedrock's prompt caching (Qwen, Llama, Mistral, ...) refused every question in
+  the chat, and the message blamed the key: the request asked Bedrock to cache the prompt, which these models do not
+  know. With the new switch off they answer.
 
 ## [2.0.1] - 2026-12-08
 
