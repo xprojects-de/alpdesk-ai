@@ -6,8 +6,10 @@ import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
+import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeUtility;
+import jakarta.mail.internet.ParseException;
 import org.eclipse.angus.mail.util.DecodingException;
 
 import java.io.IOException;
@@ -17,6 +19,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * A MIME message (a message of a mailbox, an .eml) read into a {@link MailText}: a part with a file name is an
@@ -38,6 +42,8 @@ public final class MimeMail {
      * three or four (mixed, alternative, related; the same again in a forwarded message).
      */
     static final int MAX_NESTING = 20;
+    /** A file name in a Content-Disposition header the mail library refuses - written without quotes, with a space. */
+    private static final Pattern FILE_NAME = Pattern.compile("filename\\s*=\\s*(\"([^\"]*)\"|[^;]*)", Pattern.CASE_INSENSITIVE);
 
     private final Attachments attachments;
     private final boolean forwardedRead;
@@ -75,8 +81,34 @@ public final class MimeMail {
     }
 
     private void header(Message message) throws MessagingException {
-        text.header(String.join(", ", addresses(message.getFrom())), addresses(message.getRecipients(Message.RecipientType.TO)),
-                addresses(message.getRecipients(Message.RecipientType.CC)), date(message), message.getSubject());
+        text.header(String.join(", ", from(message)), recipients(message, Message.RecipientType.TO, "To"),
+                recipients(message, Message.RecipientType.CC, "Cc"), date(message), message.getSubject());
+    }
+
+    private static List<String> from(Message message) throws MessagingException {
+        try {
+            return addresses(message.getFrom());
+        } catch (AddressException e) {
+            return asWritten(message, "From");
+        }
+    }
+
+    private static List<String> recipients(Message message, Message.RecipientType type, String header)
+            throws MessagingException {
+        try {
+            return addresses(message.getRecipients(type));
+        } catch (AddressException e) {
+            return asWritten(message, header);
+        }
+    }
+
+    /**
+     * A header of addresses that is not well-formed ("a@example.com; b@example.com", a bracket not closed), as the
+     * sender wrote it: mail programs write such, and the mail's text is read all the same.
+     */
+    private static List<String> asWritten(Message message, String header) throws MessagingException {
+        String[] values = message.getHeader(header);
+        return values == null ? List.of() : List.of(decoded(String.join(", ", values)).replaceAll("\\s+", " ").strip());
     }
 
     /**
@@ -172,15 +204,37 @@ public final class MimeMail {
 
     /** The part's file name, decoded, without folders - null for a part without one. */
     private static @Nullable String fileName(Part part) throws MessagingException {
-        String name = part.getFileName();
+        String name;
+        try {
+            name = part.getFileName();
+        } catch (ParseException e) {
+            name = fileNameAsWritten(part);
+        }
         if (name == null || name.isBlank()) {
             return null;
         }
-        try {
-            name = MimeUtility.decodeText(name);
-        } catch (UnsupportedEncodingException e) {
-            // kept as it came
+        return MailText.withoutFolders(decoded(name));
+    }
+
+    /**
+     * The file name of a Content-Disposition header that is not well-formed ("filename=Angebot 2026.pdf", without
+     * quotes): mail programs write such, and the mail is read all the same.
+     */
+    private static @Nullable String fileNameAsWritten(Part part) throws MessagingException {
+        String[] values = part.getHeader("Content-Disposition");
+        Matcher written = FILE_NAME.matcher(values == null ? "" : values[0]);
+        if (!written.find()) {
+            return null;
         }
-        return MailText.withoutFolders(name);
+        return (written.group(2) != null ? written.group(2) : written.group(1)).strip();
+    }
+
+    /** A header's value with its encoded words ("=?utf-8?Q?...?=") decoded - as it came when they cannot be. */
+    private static String decoded(String value) {
+        try {
+            return MimeUtility.decodeText(value);
+        } catch (UnsupportedEncodingException e) {
+            return value;
+        }
     }
 }

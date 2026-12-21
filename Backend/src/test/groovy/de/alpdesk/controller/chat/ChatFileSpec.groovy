@@ -289,7 +289,22 @@ class ChatFileSpec extends Specification {
         list.contains('"fax.tif" (image/tiff, ') && list.contains(" bytes, 3 pages)")
         result.answer.content == "Antwort auf: Was steht drin? (Auszüge: 0) (Bilder: 3)"
         def read = fake.chats.last().messages.find { it instanceof ToolExecutionResultMessage } as ToolExecutionResultMessage
-        read.text() == 'The 3 pages of "fax.tif" follow the tool results as images.'
+        read.text() == 'Pages 1 to 3 of 3 of "fax.tif" follow the tool results as images.'
+    }
+
+    def "a TIFF of many pages is read in parts like a scan - ten pages a call, the next named"() {
+        given:
+        def model = api.chatModel()
+        def token = userWithKeys(api.tenant(), model)
+
+        when:
+        def uploaded = api.chatUpload(token, ["fax.tif": Tiffs.pages(12)])
+        def result = api.ask(token, [conversationId: uploaded.conversation.id, modelId: model.id, message: "Was steht drin?"])
+
+        then:
+        result.answer.content.endsWith("(Bilder: 10)")
+        def read = fake.chats.last().messages.find { it instanceof ToolExecutionResultMessage } as ToolExecutionResultMessage
+        read.text() == 'Pages 1 to 10 of 12 of "fax.tif" follow the tool results as images. Read on with first_page 11.'
     }
 
     def "uploads are refused: #reason"() {

@@ -85,12 +85,14 @@ final class MailDocument {
     /**
      * The mail library reads every part of a multipart at once and keeps about 300 bytes for each, however empty: a
      * mail of 50 MB made of nothing but boundary lines would take gigabytes. The lines that may be one - they start
-     * with "--" - are counted before anything is parsed; a real mail has a few hundred at most.
+     * with "--" - are counted before anything is parsed; a real mail has a few hundred at most. A line ends as the
+     * mail library reads it: with a line feed or with a carriage return alone.
      */
     private static void requireFewParts(byte[] content) {
         int lines = 0;
-        for (int i = 0; i < content.length - 2; i++) {
-            if (content[i] == '\n' && content[i + 1] == '-' && content[i + 2] == '-' && ++lines > MAX_BOUNDARY_LINES) {
+        for (int i = 0; i < content.length - 1; i++) {
+            boolean lineStart = i == 0 || content[i - 1] == '\n' || content[i - 1] == '\r';
+            if (lineStart && content[i] == '-' && content[i + 1] == '-' && ++lines > MAX_BOUNDARY_LINES) {
                 throw ServiceException.badRequest("document.tooManyParts", "The document has more than "
                         + MAX_BOUNDARY_LINES + " parts", Map.of("max", String.valueOf(MAX_BOUNDARY_LINES)));
             }
@@ -135,6 +137,10 @@ final class MailDocument {
             text.body(body, false);
         } else if (!blank(html)) {
             text.body(html, true);
+        } else if (!blank(message.getRtfBody())) {
+            // A text kept as RTF alone (some archive exports) is not read: said, so the document is not taken for whole.
+            text.unreadableBody();
+            text.noteUnreadable();
         }
         text.attachmentsNotRead(attachmentNames(message, html));
         return text.text().strip();

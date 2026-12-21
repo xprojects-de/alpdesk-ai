@@ -50,6 +50,9 @@ class OutlookMail {
         if (mail.html != null) {
             string(directory, 0x1013, mail.html as String)
         }
+        if (mail.rtf != null) {
+            directory.createDocument(String.format("__substg1.0_1009%04X", BINARY), new ByteArrayInputStream(uncompressedRtf(mail.rtf as String)))
+        }
         def recipients = (mail.to ?: []).collect { [it, 1] } + (mail.cc ?: []).collect { [it, 2] }
         def attachments = (mail.attachments ?: []) as List<Map>
         def header = ByteBuffer.allocate(embedded ? 24 : 32).order(ByteOrder.LITTLE_ENDIAN)
@@ -80,6 +83,13 @@ class OutlookMail {
             }
             properties(storage, new byte[8], [:])
         }
+    }
+
+    /** PR_RTF_COMPRESSED in its uncompressed form ([MS-OXRTFCP]: the magic "MELA", the RTF as it is). */
+    private static byte[] uncompressedRtf(String rtf) {
+        def raw = rtf.getBytes("US-ASCII")
+        ByteBuffer.allocate(16 + raw.length).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(raw.length + 12).putInt(raw.length).putInt(0x414C454D).putInt(0).put(raw).array()
     }
 
     private static void string(DirectoryEntry directory, int id, String value) {

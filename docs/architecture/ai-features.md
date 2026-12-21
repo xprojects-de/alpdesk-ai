@@ -295,7 +295,14 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   a part of `multipart/related` after its first, in an `.msg` an attachment the HTML shows by its `cid:`) and an S/MIME
   signature are not named. **Nothing is fetched**: the text is extracted, nothing is rendered - an HTML text's images,
   style sheets and tracking pixels stay where they point (no HTTP client is involved; a spec counts the requests of a
-  server the mail points to: none). What can go wrong: a wrongly declared character set gives wrong umlauts
+  server the mail points to: none). **A header that is not well-formed does not cost the mail** (code review 21
+  December 2026): the mail library parses addresses and an attachment's `Content-Disposition` strictly, and mail
+  programs write `Cc: a@example.com; b@example.com` or `filename=Angebot 2026.pdf` without quotes - such a `From`,
+  `To` or `Cc` is given as it was written, such a file name read from the header by hand (`MimeMail.asWritten`,
+  `fileNameAsWritten`), for a mailbox's message alike. The lines that may be a boundary are counted as the library
+  reads lines, a carriage return alone ending one too. An `.msg` whose text is kept as RTF alone (some archive
+  exports) is not read: "(the text could not be read)" stands where it would be - reading RTF is not built until
+  such files turn up. What can go wrong: a wrongly declared character set gives wrong umlauts
   (accepted); an `.msg` that is an appointment or a contact gives whatever text it has; an S/MIME-encrypted mail (an
   `.eml` of `application/pkcs7-mime`, an `.msg` of the class `IPM.Note.SMIME` without a text) has no text - 400
   `document.noText` as an empty file -, a signed mail with a readable text is read; a mail of 40 MB that is nearly all
@@ -840,7 +847,8 @@ conversation; the client software has the same as the users.
   - a **scanned PDF** - less than 50 characters of text per page - as one such image per page (PDFBox renders them,
     120 dpi, at most 20 pages);
   - a **TIFF** as one such image per page, at most 20 pages like a scanned PDF (400 `chatFile.scanTooManyPages`
-    above); a page that cannot be decoded refuses the file (400) - the model gets all pages with one read, nothing is
+    above); a page that cannot be decoded refuses the file (400) - the model reads the pages ten at a call like a scan's
+    (`first_page`; twenty images in one result are more than a request takes - code review 21 December 2026), nothing is
     paid yet. The question's file list says "N pages", `read_file` labels them "Page n of ...". A browser shows no
     TIFF: the chat offers it as a download, never as a preview (`chat-image.util.ts`);
   - **audio** (any `audio/*` ffmpeg reads - MP3, M4A, WAV, OGG, ...) as a small copy for the models

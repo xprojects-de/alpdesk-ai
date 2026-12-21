@@ -840,6 +840,68 @@ class DocumentTextExtractorSpec extends Specification {
         e.params() == [max: "100000"]
     }
 
+    def "the parts are counted as the mail library reads lines - a line ending with a carriage return alone counts too"() {
+        given:
+        def mail = new StringBuilder("From: anna@musterfirma.example.com\rSubject: Viele\rMIME-Version: 1.0\r"
+                + "Content-Type: multipart/mixed; boundary=b\r\r")
+        (MailDocument.MAX_BOUNDARY_LINES + 1).times { mail << "--b\r\r" }
+
+        when:
+        extractor.text("viele.eml", "message/rfc822", mail.toString().bytes)
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.tooManyParts"
+    }
+
+    def "a mail with a header that is not well-formed is read all the same, the header as it was written: #kind"() {
+        when:
+        def text = extractor.extract("anfrage.eml", MimeMails.raw(headers + ["Subject: Wartung", "Content-Type: text/plain"],
+                "Der Brenner wird im April gewartet.")).text()
+
+        then:
+        text.contains(line)
+        text.contains("Subject: Wartung")
+        text.contains("Der Brenner wird im April gewartet.")
+
+        where:
+        kind                       | headers                                                  | line
+        "recipients by semicolons" | ["Cc: hans@example.com; erika@example.com"]              | "Cc: hans@example.com; erika@example.com"
+        "a bracket not closed"     | ["Cc: Hans Beispiel <hans@example.com"]                  | "Cc: Hans Beispiel <hans@example.com"
+        "an encoded name"          | ["Cc: =?utf-8?Q?J=C3=BCrgen?= <j@example.com; x@example.com"] | "Cc: Jürgen <j@example.com; x@example.com"
+    }
+
+    def "an attachment whose file name is written without quotes is named, the mail read: #disposition"() {
+        given:
+        def mail = MimeMails.raw(["Subject: Angebot", "Content-Type: multipart/mixed; boundary=b"],
+                ["--b", "Content-Type: text/plain", "", "Das Angebot liegt bei.",
+                 "--b", "Content-Type: application/pdf", "Content-Disposition: " + disposition, "Content-Transfer-Encoding: base64", "",
+                 "JVBERi0xLjQK", "--b--"].join("\r\n"))
+
+        when:
+        def text = extractor.extract("angebot.eml", mail).text()
+
+        then:
+        text.contains("Das Angebot liegt bei.")
+        text.endsWith("Attachments: " + name + " - not read")
+
+        where:
+        disposition                               | name
+        "attachment; filename=Angebot 2026.pdf"   | "Angebot 2026.pdf"
+        "attachment; filename=Angebot(1).pdf"     | "Angebot(1).pdf"
+        "attachment; filename=Angebot 1.pdf; size=9" | "Angebot 1.pdf"
+        "; filename=\"Angebot.pdf\""              | "Angebot.pdf"
+    }
+
+    def "an Outlook message whose text is kept as RTF alone says that its text was not read"() {
+        when:
+        def text = extractor.extract("archiv.msg", OutlookMail.msg(subject: "Archiviert", rtf: "{\\rtf1 Nur als RTF.}")).text()
+
+        then:
+        text.contains("Subject: Archiviert")
+        text.contains("(the text could not be read)")
+    }
+
     def "a mail carrying the character no database text takes is read without it - in its text and in an attachment's name"() {
         given:
         def mail = ("From: anna@musterfirma.example.com\r\nSubject: Beleg\r\nMIME-Version: 1.0\r\n"

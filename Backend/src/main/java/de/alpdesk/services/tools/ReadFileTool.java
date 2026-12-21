@@ -48,8 +48,9 @@ public class ReadFileTool implements ChatTool {
                     .addEnumProperty("mode", List.of("TEXT", "PAGES", "ORIGINAL"),
                             "Optional - leave it out to get the best form")
                     .addIntegerProperty("offset", "TEXT: the character to start at, for the next part of a long file")
-                    .addIntegerProperty("first_page", "PAGES: the first page (1-based), default 1")
-                    .addIntegerProperty("last_page", "PAGES: the last page, at most " + MAX_PAGES + " pages per call")
+                    .addIntegerProperty("first_page", "PAGES, or an image of several pages (a TIFF): the first page "
+                            + "(1-based), default 1")
+                    .addIntegerProperty("last_page", "The last page, at most " + MAX_PAGES + " pages per call")
                     .required("file_id")
                     .build())
             .build();
@@ -88,10 +89,10 @@ public class ReadFileTool implements ChatTool {
             return ToolResult.error("\"" + file.fileName() + "\" " + file.expiredNote());
         }
         if (file.contentType().startsWith("image/")) {
-            List<byte[]> pages = files.storedImages(file);
-            return images(file, pages, 1, pages.size() > 1
-                    ? "The " + pages.size() + " pages of \"" + file.fileName() + "\" follow the tool results as images."
-                    : "The image \"" + file.fileName() + "\" follows the tool results.");
+            // A TIFF of several pages is read in parts like a scan: twenty pages in one result are more than a request takes.
+            return file.imageCount() > 1
+                    ? storedPages(file, arguments.optionalInt("first_page"), arguments.optionalInt("last_page"))
+                    : images(file, files.storedImages(file), 1, "The image \"" + file.fileName() + "\" follows the tool results.");
         }
         String mode = arguments.optionalString("mode");
         return switch (mode == null ? "AUTO" : mode.trim().toUpperCase(Locale.ROOT)) {
@@ -116,7 +117,7 @@ public class ReadFileTool implements ChatTool {
                 return new ToolResult("The original PDF \"" + file.fileName() + "\" follows the tool results.",
                         List.of(new ToolResult.ToolAttachment("\"" + file.fileName() + "\"", "application/pdf", files.content(file))));
             }
-            return file.imageCount() > 0 ? pages(file, 1, MAX_PAGES) : text(context, file, 0);
+            return file.imageCount() > 0 ? storedPages(file, 1, MAX_PAGES) : text(context, file, 0);
         }
         return text(context, file, 0);
     }
@@ -196,27 +197,46 @@ public class ReadFileTool implements ChatTool {
         if (!file.contentType().equals("application/pdf")) {
             return ToolResult.error("mode PAGES is for PDFs - leave the mode out for \"" + file.fileName() + "\"");
         }
-        int first = firstPage == null ? 1 : Math.max(1, firstPage);
-        int last = Math.min(lastPage == null ? first + MAX_PAGES - 1 : lastPage, first + MAX_PAGES - 1);
+        if (file.imageCount() > 0) {
+            return storedPages(file, firstPage, lastPage);
+        }
+        int first = firstOf(firstPage);
+        int last = lastOf(first, lastPage);
         if (last < first) {
             return ToolResult.error("last_page is before first_page");
         }
-        if (file.imageCount() > 0) {
-            // A scan: its pages were stored as images on upload.
-            List<byte[]> stored = files.storedImages(file);
-            List<byte[]> selected = new ArrayList<>(stored.subList(Math.min(first - 1, stored.size()), Math.min(last, stored.size())));
-            return images(file, selected, first, pagesText(file, first, selected.size(), stored.size()));
-        }
         DocumentImages.RenderedPages rendered = reader.renderPages(files.content(file), first, last);
         return images(file, rendered.images(), first, pagesText(file, first, rendered.images().size(), rendered.pageCount()));
+    }
+
+    /** A scan's or a TIFF's pages, stored as images on upload - at most {@link #MAX_PAGES} per call. */
+    private ToolResult storedPages(ConversationFile file, Integer firstPage, Integer lastPage) {
+        int first = firstOf(firstPage);
+        int last = lastOf(first, lastPage);
+        if (last < first) {
+            return ToolResult.error("last_page is before first_page");
+        }
+        List<byte[]> stored = files.storedImages(file);
+        List<byte[]> selected = new ArrayList<>(stored.subList(Math.min(first - 1, stored.size()), Math.min(last, stored.size())));
+        return images(file, selected, first, pagesText(file, first, selected.size(), stored.size()));
+    }
+
+    private static int firstOf(Integer firstPage) {
+        return firstPage == null ? 1 : Math.max(1, firstPage);
+    }
+
+    private static int lastOf(int first, Integer lastPage) {
+        return Math.min(lastPage == null ? first + MAX_PAGES - 1 : lastPage, first + MAX_PAGES - 1);
     }
 
     private static String pagesText(ConversationFile file, int first, int count, int pageCount) {
         if (count == 0) {
             return "\"" + file.fileName() + "\" has only " + pageCount + " pages.";
         }
-        return "Pages " + first + " to " + (first + count - 1) + " of " + pageCount + " of \"" + file.fileName()
+        int last = first + count - 1;
+        String text = "Pages " + first + " to " + last + " of " + pageCount + " of \"" + file.fileName()
                 + "\" follow the tool results as images.";
+        return last < pageCount ? text + " Read on with first_page " + (last + 1) + "." : text;
     }
 
     private static ToolResult images(ConversationFile file, List<byte[]> images, int firstNumber, String text) {
