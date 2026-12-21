@@ -97,6 +97,30 @@ class DocumentReadingSpec extends Specification {
         documents.findById(dataSource, first.id()).get().chunkCount() == 4
     }
 
+    def "a list's page reads length and beginning only of documents still READY and in the asker's groups"() {
+        given: "a document of the company knowledge, embedded - as the list just read it"
+        def dataSource = databases.dataSource(tenants.findById(api.tenant().id as Long).get().databaseName())
+        def id = documents.upsertPushed(dataSource, scan("hash-1"), false, null).get().document().id()
+        documents.markReady(dataSource, id, "hash-1", 1)
+
+        expect: "the page shows it"
+        documents.findBeginnings(dataSource, true, [], [id])[id] == new DocumentRepository.Beginning(6, "Text 1")
+
+        when: "it is moved to an area before the page reads its beginning"
+        documents.updateArea(dataSource, id, 77L)
+
+        then: "an asker without that area gets nothing of it, one with the area does"
+        documents.findBeginnings(dataSource, true, [], [id]).isEmpty()
+        documents.findBeginnings(dataSource, true, [78L], [id]).isEmpty()
+        documents.findBeginnings(dataSource, false, [77L], [id])[id].text() == "Text 1"
+
+        when: "a new version is pushed and waits to be embedded"
+        documents.upsertPushed(dataSource, scan("hash-2"), true, null)
+
+        then: "its text is not shown before it is READY"
+        documents.findBeginnings(dataSource, false, [77L], [id]).isEmpty()
+    }
+
     private static DocumentRepository.NewDocument scan(String hash) {
         new DocumentRepository.NewDocument("scan.pdf", "", "application/pdf", 100, "Text " + hash.takeRight(1), true,
                 null, DocumentOrigin.API, "scan-1", hash, null, null)

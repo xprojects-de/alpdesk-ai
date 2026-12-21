@@ -299,18 +299,19 @@ public class DocumentRepository {
 
     /**
      * The READY documents of these groups - the company knowledge (withCompany) and these areas - for a list: no whole
-     * text, its length and, only when words are asked for, its first {@value #LISTED_BEGINNING} characters (enough
+     * text; only when words are asked for, its length and its first {@value #LISTED_BEGINNING} characters (enough
      * for its title) - without words every document of the folder comes back, tens of thousands in a large knowledge,
-     * and the caller reads the beginnings of the page it shows ({@link #findBeginnings}). folder: only that folder and
+     * with nothing of its text (counting a text's characters reads all of it), and the caller reads length and
+     * beginning of the page it shows ({@link #findBeginnings}). folder: only that folder and
      * its sub-folders ("" for the documents without one), null for every folder. words: each occurs in the path or in
      * the text's beginning, case-insensitive - a coarse cut the caller checks again against the title.
      */
     public List<ListedDocument> findListed(DataSource dataSource, boolean withCompany, List<Long> areaIds,
                                            @Nullable String folder, List<String> words) {
-        StringBuilder sql = new StringBuilder("SELECT id, folder, file_name, area_id, char_length(text) AS length, "
-                + "updated_at, " + (words.isEmpty() ? "NULL" : "left(text, " + LISTED_BEGINNING + ")")
-                + " AS beginning FROM document WHERE status = 'READY' "
-                + "AND ((? AND area_id IS NULL) OR area_id = ANY(?))");
+        String ofText = words.isEmpty() ? "0 AS length, NULL AS beginning"
+                : "char_length(text) AS length, left(text, " + LISTED_BEGINNING + ") AS beginning";
+        StringBuilder sql = new StringBuilder("SELECT id, folder, file_name, area_id, updated_at, " + ofText
+                + " FROM document WHERE status = 'READY' AND ((? AND area_id IS NULL) OR area_id = ANY(?))");
         if (folder != null) {
             sql.append(folder.isEmpty() ? " AND folder = ''" : " AND (lower(folder) = ? OR starts_with(lower(folder), ?))");
         }
@@ -346,15 +347,23 @@ public class DocumentRepository {
         }
     }
 
-    /** The first {@value #LISTED_BEGINNING} characters of these documents' texts, by id. */
-    public Map<Long, String> findBeginnings(DataSource dataSource, List<Long> ids) {
-        String sql = "SELECT id, left(text, " + LISTED_BEGINNING + ") FROM document WHERE id = ANY(?)";
+    /**
+     * The length and the first {@value #LISTED_BEGINNING} characters of these documents' texts, by id - only of those
+     * that are still READY and in these groups: the list was read a moment ago, and a push in between may have
+     * replaced a document's text and moved it to an area the asker does not find.
+     */
+    public Map<Long, Beginning> findBeginnings(DataSource dataSource, boolean withCompany, List<Long> areaIds,
+                                               List<Long> ids) {
+        String sql = "SELECT id, char_length(text), left(text, " + LISTED_BEGINNING + ") FROM document "
+                + "WHERE id = ANY(?) AND status = 'READY' AND ((? AND area_id IS NULL) OR area_id = ANY(?))";
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setArray(1, connection.createArrayOf("bigint", ids.toArray()));
-            Map<Long, String> beginnings = new HashMap<>();
+            statement.setBoolean(2, withCompany);
+            statement.setArray(3, connection.createArrayOf("bigint", areaIds.toArray()));
+            Map<Long, Beginning> beginnings = new HashMap<>();
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
-                    beginnings.put(result.getLong(1), result.getString(2));
+                    beginnings.put(result.getLong(1), new Beginning(result.getInt(2), result.getString(3)));
                 }
             }
             return beginnings;
@@ -526,13 +535,17 @@ public class DocumentRepository {
     /** A document as a list shows it: length in characters, the beginning of its text for its title - null: not read. */
     public record ListedDocument(Long id, String folder, String fileName, @Nullable Long areaId, int length,
                                  Instant updatedAt, @Nullable String beginning) {
-        public ListedDocument withBeginning(@Nullable String beginning) {
-            return new ListedDocument(id, folder, fileName, areaId, length, updatedAt, beginning == null ? "" : beginning);
+        public ListedDocument with(Beginning beginning) {
+            return new ListedDocument(id, folder, fileName, areaId, beginning.length(), updatedAt, beginning.text());
         }
 
         public String path() {
             return folder.isEmpty() ? fileName : folder + "/" + fileName;
         }
+    }
+
+    /** A text's length and its first {@value #LISTED_BEGINNING} characters. */
+    public record Beginning(int length, String text) {
     }
 
     /** A top folder ("" for none) and how many documents it holds. */

@@ -94,6 +94,8 @@ class FakeAiModels extends AiModels {
     volatile boolean embeddingFails = false
     /** How long each embedding call takes - a tenant's large import keeps the indexer busy (milliseconds). */
     volatile long embeddingDelay = 0
+    /** The embedding calls that began - one that takes long counts from its start, not from its answer. */
+    final AtomicInteger embeddingsBegun = new AtomicInteger()
     /** How many answers of a task's step are no result at all - the step asks once more, then fails. */
     volatile int brokenTaskAnswers = 0
     /** While set, a task's verify step waits for it - a run stays open after its agent step found something. */
@@ -124,6 +126,7 @@ class FakeAiModels extends AiModels {
         imageFails = false
         embeddingFails = false
         embeddingDelay = 0
+        embeddingsBegun.set(0)
         brokenTaskAnswers = 0
         verifyHold = null
         extractHold = null
@@ -720,8 +723,10 @@ class FakeAiModels extends AiModels {
             throw new ServiceException(HttpStatus.BAD_GATEWAY, "provider.failed", model.provider().name() + " failed - please try again",
                     [name: model.provider().name()])
         }
-        if (embeddingDelay > 0) {
-            Thread.sleep(embeddingDelay)
+        long delay = embeddingDelay
+        embeddingsBegun.incrementAndGet()
+        if (delay > 0) {
+            Thread.sleep(delay)
         }
         embeddings << [model: model.modelName(), apiKey: apiKey, segments: segments.size(), texts: segments*.text()]
         List<Embedding> vectors = segments.collect { vector(it.text(), model.dimension()) }

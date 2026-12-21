@@ -119,7 +119,9 @@ log and the daily report show it; `last_succeeded_at` stays, and the frontend sh
 With the sources a large import is no longer rare (a large folder's first import), so `DocumentIndexer` takes the tenants in
 turn: each has a queue of its own, the executor `indexing` holds at most one job per tenant, which embeds the tenant's
 next document and queues itself again at the end. One tenant's import of thousands of files holds up another tenant
-by one document, not by all of them; no thread waits on a tenant's lock. **Within a tenant the order stays as
+by one document, not by all of them; no thread waits on a tenant's lock - a build of the tenant's full-text index
+(on start, after a change of the search language) is a step of the same queue, the next after the document being
+embedded. **Within a tenant the order stays as
 queued** (decided 27 October 2026): its own upload during an import waits behind it - no error, the document shows
 "Wartet", and the page "Firmenwissen" says how many documents wait (counted from the list it already loads).
 

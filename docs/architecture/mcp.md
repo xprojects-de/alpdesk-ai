@@ -294,9 +294,11 @@ the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMc
   - `folder`: a folder with its sub-folders (ignoring case), `(no folder)` for the documents without one.
   - **Paging**: 200 documents a page over the whole list; the answer ends with "Page 1 of n - call again with page 2".
     A page beyond the end is said ("There are only n pages"), one below 1 is a tool error (not an integer: the SDK
-    refuses it against the schema). The page is cut in Java: a `folder` alone loads the matching rows without their
-    text (id, path, length, date) and reads the 2,000 characters only of the page shown
-    (`DocumentRepository.findBeginnings`) - a client software's push without folders puts tens of thousands of
+    refuses it against the schema). The page is cut in Java: a `folder` alone loads the matching rows without anything
+    of their text (id, path, date - a text's length too would read every text whole) and reads length and the 2,000
+    characters only of the page shown (`DocumentRepository.findBeginnings`, which checks READY and the key's groups
+    again: a push in between may have replaced a document's text and moved it to another area - such a document is
+    left out of the page) - a client software's push without folders puts tens of thousands of
     documents under `(no folder)`; a `filter` loads the 2,000 characters of every match, which it needs for the title
     - a scan of the table and a few MB for a filter that matches almost everything, no index, none needed today.
   - **A large group** (more than 200 documents, no `filter` and no `folder`): its top folders with their counts

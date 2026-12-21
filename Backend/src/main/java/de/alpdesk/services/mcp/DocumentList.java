@@ -4,6 +4,7 @@ import de.alpdesk.entities.document.KnowledgeArea;
 import de.alpdesk.entities.tenant.Tenant;
 import de.alpdesk.repositories.document.DocumentRepository;
 import de.alpdesk.repositories.document.DocumentRepository.FolderCount;
+import de.alpdesk.repositories.document.DocumentRepository.Beginning;
 import de.alpdesk.repositories.document.DocumentRepository.ListedDocument;
 import de.alpdesk.services.document.DocumentIndexer;
 import de.alpdesk.services.document.KnowledgeAreaService;
@@ -198,7 +199,8 @@ public class DocumentList {
 
     private String render(DataSource dataSource, List<Group> groups, List<Group> overviews, List<Line> lines,
                           boolean narrowed, int page, int pages) {
-        List<Line> shown = withTitles(dataSource, lines.subList((page - 1) * PAGE, Math.min(lines.size(), page * PAGE)));
+        List<Line> ofPage = lines.subList((page - 1) * PAGE, Math.min(lines.size(), page * PAGE));
+        List<Line> shown = withTitles(dataSource, groups, ofPage);
         StringBuilder text = new StringBuilder();
         for (Group group : groups) {
             if (overviews.contains(group)) {
@@ -207,8 +209,9 @@ public class DocumentList {
                 }
                 continue;
             }
-            long all = lines.stream().filter(line -> line.group().equals(group)).count();
             List<Line> ofGroup = shown.stream().filter(line -> line.group().equals(group)).toList();
+            // Counted without the documents that left the group since the list was read (withTitles).
+            long all = count(lines, group) - (count(ofPage, group) - ofGroup.size());
             if (all == 0 && page == 1) {
                 text.append(group.label()).append(narrowed ? ": no document matches.\n\n" : ": no documents.\n\n");
             } else if (!ofGroup.isEmpty()) {
@@ -227,16 +230,33 @@ public class DocumentList {
                 .append(" finds the passages that answer a question.").toString();
     }
 
-    /** The lines of a page with their texts' beginnings, read now where the list was made without them. */
-    private List<Line> withTitles(DataSource dataSource, List<Line> shown) {
+    private static long count(List<Line> lines, Group group) {
+        return lines.stream().filter(line -> line.group().equals(group)).count();
+    }
+
+    /**
+     * The lines of a page with their texts' lengths and beginnings, read now where the list was made without them. A
+     * document that is no longer one of these groups' READY ones - replaced, moved or deleted since the list was
+     * read - is left out.
+     */
+    private List<Line> withTitles(DataSource dataSource, List<Group> groups, List<Line> shown) {
         List<Long> missing = shown.stream().map(Line::document).filter(document -> document.beginning() == null)
                 .map(ListedDocument::id).toList();
         if (missing.isEmpty()) {
             return shown;
         }
-        Map<Long, String> beginnings = documents.findBeginnings(dataSource, missing);
-        return shown.stream().map(line -> line.document().beginning() != null ? line
-                : new Line(line.group(), line.document().withBeginning(beginnings.get(line.document().id())))).toList();
+        Map<Long, Beginning> beginnings =
+                documents.findBeginnings(dataSource, hasCompany(groups), areaIds(groups), missing);
+        List<Line> titled = new ArrayList<>();
+        for (Line line : shown) {
+            Beginning beginning = beginnings.get(line.document().id());
+            if (line.document().beginning() != null) {
+                titled.add(line);
+            } else if (beginning != null) {
+                titled.add(new Line(line.group(), line.document().with(beginning)));
+            }
+        }
+        return titled;
     }
 
     private String line(Line line) {

@@ -32,7 +32,8 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   with its umlauts (`&uuml;`) and line breaks. Such mails are embedded again once on a knowledge source's next run -
   and **read again once by a scheduled task over the mailbox**: a task that reads `mail.txt` takes them for new and
   reports or passes on what it finds in them a second time. Pause such a task for its first run after the update, or
-  expect that one repetition.
+  expect that one repetition. A `mail.txt` document of a knowledge source that was **deleted by hand comes back once**
+  on that run, where the new layout changed its text - delete it again.
 - **Word and PowerPoint files from code**: the assistant's Python in the sandbox can now write and read Word
   (`.docx`) and PowerPoint (`.pptx`) files, next to Excel (`.xlsx`) as before - a report or a set of slides built from
   the question's data and handed out with the answer. An installation with code execution takes it with the new
@@ -49,6 +50,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- A long document of one tenant no longer holds up every other tenant's embedding: after a restart, or a change of
+  the search language, while a scan of many pages was being read, the check of that tenant's full-text index waited
+  for the scan and took the second of the two embedding threads with it.
 - A password-protected DOCX, XLSX or PPTX is refused with "The document is password-protected", like a protected
   old Office file - before it was "This file type is not supported".
 - The answer source "documents only" now includes the connected software: the assistant answers from the documents

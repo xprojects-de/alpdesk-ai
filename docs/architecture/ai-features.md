@@ -998,8 +998,11 @@ conversation; the client software has the same as the users.
     every other index of ours (the one of before, `embedding_text_idx`, and the ones named for another language -
     not langchain4j's `embedding_text_fts_gin_index` of the measurement mode) and builds the right one -
     when the table is created, on every start for every tenant and after a change of the language
-    (`DocumentIndexer.ensureTextIndex`: in the background on the indexing executor, under the tenant's lock, which the
-    indexer creating the table takes too; on start after the server's start, so no index build delays it - the
+    (`DocumentIndexer.ensureTextIndex`: in the background on the indexing executor, as a step of the tenant's own
+    queue - first in it, so after the document being embedded and under the tenant's lock, which the indexer creating
+    the table takes too; never beside the queue, where it would wait on that lock and hold one of the executor's two
+    threads from every other tenant for as long as a scan is read;
+    on start after the server's start, so no index build delays it - the
     search runs without the index meanwhile, right and slower; afterwards a look at the catalog; **on start one tenant
     after the other**, the job queueing itself again for the next (`ensureTextIndexes`, 12 November 2026): a job per
     tenant at once filled the executor's queue, and a document uploaded right after a start waited behind all of them

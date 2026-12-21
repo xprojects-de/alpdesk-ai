@@ -2,12 +2,14 @@ package de.alpdesk.controller.document
 
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.document.DocumentIndexer
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
 import io.micronaut.test.extensions.spock.annotation.MicronautTest
 import jakarta.inject.Inject
 import spock.lang.Shared
 import spock.lang.Specification
+import spock.util.concurrent.PollingConditions
 
 /**
  * The indexer takes the tenants in turn (docs/architecture/knowledge-sources.md "The indexer, fair between tenants"):
@@ -24,8 +26,13 @@ class DocumentIndexerFairnessSpec extends Specification {
     @Inject
     FakeAiModels models
 
+    @Inject
+    DocumentIndexer indexer
+
     @Shared
     AiApi api
+
+    def conditions = new PollingConditions(timeout: 10)
 
     def setup() {
         api = api ?: new AiApi(client)
@@ -57,6 +64,32 @@ class DocumentIndexerFairnessSpec extends Specification {
 
         then: "within the tenant in the order queued"
         order == (1..30).toList()
+    }
+
+    def "a tenant's full-text index waits behind its document without holding up another tenant"() {
+        given: "a tenant whose document takes long to embed"
+        def busyTenant = api.tenant()
+        def busy = adminWithModels(busyTenant)
+        def other = adminWithModels(api.tenant())
+        models.embeddingDelay = 3000
+        def slow = api.upload(busy, "lang.txt", "Ein langes Dokument über die Werkstatt.")
+        conditions.eventually {
+            assert models.embeddingsBegun.get() == 1
+        }
+        models.embeddingDelay = 0
+
+        when: "its full-text index is to be built meanwhile, and another tenant uploads a document"
+        indexer.ensureTextIndex(busyTenant.id as Long)
+        def single = api.upload(other, "einzeln.txt", "Ein einzelnes Dokument über das Lager.")
+        def ready = api.awaitDocument(other, single.id)
+        def slowNow = (api.call(busy, "GET", "/tenant/admin/documents") as List<Map>).find { it.id == slow.id }
+
+        then: "the other tenant's document is ready while the long one is still embedded"
+        ready.status == "READY"
+        slowNow.status == "PROCESSING"
+
+        and: "the long one ends too"
+        api.awaitDocument(busy, slow.id).status == "READY"
     }
 
     /** A tenant admin with an embedding model and the tenant's own OpenAI key: its token. */
