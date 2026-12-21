@@ -300,7 +300,11 @@ the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMc
     again: a push in between may have replaced a document's text and moved it to another area - such a document is
     left out of the page) - a client software's push without folders puts tens of thousands of
     documents under `(no folder)`; a `filter` loads the 2,000 characters of every match, which it needs for the title
-    - a scan of the table and a few MB for a filter that matches almost everything, no index, none needed today.
+    - a scan of the table, no index, none needed today. **At most 5,000 matches** (`DocumentList.MAX_FILTERED`,
+    decided 21 December 2026): a word that stands in the path or text beginning of more documents - "der" in a
+    large knowledge - would load over 100 MB for one call, so the answer says "More than 5,000 documents have ... -
+    too many to list. Narrow the filter: add a word, or name a folder or an area." (no tool error, no hint to the
+    software); within the limit a call holds some 10 to 30 MB at most.
   - **A large group** (more than 200 documents, no `filter` and no `folder`): its top folders with their counts
     (`(no folder)` for documents without one - pushed documents often have none) and a hint to list one with `folder`
     or narrow down with `filter`, instead of the documents. Up to 200 it lists them. Of more than 200 top folders
