@@ -311,6 +311,27 @@ the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMc
 - **The descriptions** (with the tenant's brand) and the server's instructions point the client to search and read for
   facts, to `list_documents` for which documents there are, and to `ask_assistant` for templates, files and the
   connected software (decided: search first).
+- **Where to look on: the key's connected software** (decided 21 December 2026). The chat asks the connected software
+  before it says "nothing found" (ai-features.md, the answer sources); a client's model that searches by itself got
+  `No passage of the company's documents matches "<query>".` and stopped there - a small local model did so in a test
+  with invented data, a strong one did not. The server's instructions name the software, but far from the place the
+  model decides at. So for a key with software passed through (`McpKeyService.softwareHintOf`, one sentence):
+  - **what it says**: the software passed through by name - "call their tools, whose descriptions start with
+    [<software>]" (the description's start is the connection's name as it is; a tool's name is a slug cut to 32
+    characters). Only software with a reading tool turned on, so nothing is named that the client cannot call - and
+    nothing the key does not see already in `tools/list` or the instructions. **Software the client reaches through
+    the assistant alone** (not passed through, an A2A agent) **is not named** (decided 21 December 2026):
+    `ask_assistant`'s description says what the assistant reads, and the hint would send a model to a second model's
+    answer after every search without a match. Without software passed through: nothing, the texts as before.
+  - **where**: after `search_knowledge` found no passage, and after a `list_documents` whose `filter` matched no
+    document - not after an empty area or folder, which is no search that failed. **Not after passages**: the line
+    would stand in nearly every result, cost tokens each time and send a model to the software where the documents
+    answered. **Not in a tool's description** (both decided 21 December 2026): what lies where - "meeting notes are in
+    the accounting software, not here" - only the tenant admin knows, who writes it into the key's description, which
+    `search_knowledge` and `ask_assistant` end with; the sentence after a search without a match is the one place that
+    description does not reach.
+- Tests: `controller/mcp/McpProxySpec` (the hint for a key with software passed through; none for answer-only
+  software and for another key of the tenant).
 - Tests: `controller/mcp/McpKnowledgeSpec`, `controller/mcp/McpDocumentListSpec`; the smoke test searches the uploaded
   DOCX, lists it with its id and reads it by its id.
 

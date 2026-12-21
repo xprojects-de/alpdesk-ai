@@ -216,7 +216,11 @@ official Python SDK) and `devtools/mcp-test-server/` are read, not run.
    tenant's brand. **The key's description** (2.0.0, mcp.md "MCP keys": `tenant_mcp_key.description`, 500 characters,
    empty removes it) follows the brand - "This access knows: ..." after the instructions, "It knows: ..." at the end of
    `search_knowledge` and `ask_assistant` of that key only, another key of the tenant unchanged; our client keeps it
-   with the connection's instructions and tool descriptions until "Neu laden". **The cards**: the public one at
+   with the connection's instructions and tool descriptions until "Neu laden". **Where to look on** (2.1.0, mcp.md
+   "Searching the knowledge": `McpKeyService.softwareHintOf`): for a key with software passed through one sentence names
+   it (never software reached through `ask_assistant` alone) after a `search_knowledge` without a
+   passage and after a `list_documents` filter without a match; never in a tool's description, never after passages, never for a key without software, never another key's or tenant's software, only software
+   with a reading tool turned on (what `ask_assistant` is offered). **The cards**: the public one at
    `/.well-known/agent-card.json` is anonymous and neutral (no tenant, no brand, no skills, provider "Zirmo"), its
    `/a2a` address absolute under the context path with the scheme the proxy forwards (`X-Forwarded-Proto` - behind
    Caddy the app is spoken to in plain HTTP), both extensions declared and never required, described at

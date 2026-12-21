@@ -83,11 +83,12 @@ public class KnowledgeMcpTools {
     private final TenantDatabases databases;
     private final DocumentRepository documents;
     private final DocumentList documentList;
+    private final McpKeyService keys;
     private final McpJsonMapper json;
 
     public KnowledgeMcpTools(KnowledgeSearch knowledge, KnowledgeAreaService areas, AssistantService assistants,
                              TenantRepository tenants, TenantDatabases databases, DocumentRepository documents,
-                             DocumentList documentList, McpJsonMapper json) {
+                             DocumentList documentList, McpKeyService keys, McpJsonMapper json) {
         this.knowledge = knowledge;
         this.areas = areas;
         this.assistants = assistants;
@@ -95,6 +96,7 @@ public class KnowledgeMcpTools {
         this.databases = databases;
         this.documents = documents;
         this.documentList = documentList;
+        this.keys = keys;
         this.json = json;
     }
 
@@ -137,7 +139,9 @@ public class KnowledgeMcpTools {
     /**
      * The passages that answer the query - as many as the tenant's chat finds (its assistant settings), each under its
      * document's name, id and, for a longer document, where it starts. Embedding the query is recorded as the tenant's
-     * usage, like ask_assistant's. A missing key or a failing provider is a tool error the client's model reads.
+     * usage, like ask_assistant's. A missing key or a failing provider is a tool error the client's model reads. For a
+     * key with connected software a search without a passage ends with where to look on
+     * ({@link McpKeyService#softwareHintOf}) - not one with passages: the line would stand in nearly every result.
      */
     private McpSchema.CallToolResult search(McpTransportContext context, McpSchema.CallToolRequest request) {
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
@@ -145,7 +149,8 @@ public class KnowledgeMcpTools {
             return text("The query is required.", true);
         }
         Tenant tenant = tenant(AssistantMcpTools.tenantId(context));
-        KnowledgeScope scope = areas.scopeOfMcpKey(AssistantMcpTools.mcpKeyId(context));
+        Long keyId = AssistantMcpTools.mcpKeyId(context);
+        KnowledgeScope scope = areas.scopeOfMcpKey(keyId);
         if (tenant.embeddingModelId() == null) {
             return text("The company has no searchable documents yet - no embedding model is chosen.", true);
         }
@@ -153,15 +158,16 @@ public class KnowledgeMcpTools {
         try {
             int count = assistants.forQuestion(tenant.id(), null).searchResults();
             List<KnowledgeSearch.Hit> hits = knowledge.search(tenant, null, scope, searched, count);
-            return text(passages(tenant, scope, searched, hits), false);
+            return text(passages(tenant, scope, searched, hits, keys.softwareHintOf(keyId).orElse("")), false);
         } catch (ServiceException e) {
             return text(e.getMessage(), true);
         }
     }
 
-    private String passages(Tenant tenant, KnowledgeScope scope, String query, List<KnowledgeSearch.Hit> hits) {
+    private String passages(Tenant tenant, KnowledgeScope scope, String query, List<KnowledgeSearch.Hit> hits,
+                            String softwareHint) {
         if (hits.isEmpty()) {
-            return "No passage of the company's documents matches \"" + query + "\".";
+            return ("No passage of the company's documents matches \"" + query + "\". " + softwareHint).strip();
         }
         StringBuilder result = new StringBuilder();
         Map<Long, String> texts = new HashMap<>();
@@ -220,7 +226,10 @@ public class KnowledgeMcpTools {
         return text(ReadDocumentTool.part(name, text, start, end, false), false);
     }
 
-    /** The documents the key finds, by group - {@link DocumentList}. A page below 1: a tool error. */
+    /**
+     * The documents the key finds, by group - {@link DocumentList}. A page below 1: a tool error. A filter that matches
+     * no document ends, for a key with connected software, with where to look on - like a search without a passage.
+     */
     private McpSchema.CallToolResult list(McpTransportContext context, McpSchema.CallToolRequest request) {
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
         Object page = arguments.getOrDefault("page", 1);
@@ -229,11 +238,12 @@ public class KnowledgeMcpTools {
             return text("The page must be a whole number from 1.", true);
         }
         Tenant tenant = tenant(AssistantMcpTools.tenantId(context));
-        KnowledgeScope scope = areas.scopeOfMcpKey(AssistantMcpTools.mcpKeyId(context));
-        DocumentList.Answer answer = documentList.list(tenant, scope, new DocumentList.Request(
+        Long keyId = AssistantMcpTools.mcpKeyId(context);
+        DocumentList.Answer answer = documentList.list(tenant, areas.scopeOfMcpKey(keyId), new DocumentList.Request(
                 string(arguments.get("filter")), string(arguments.get("area")), string(arguments.get("folder")),
                 (int) Math.min(number.longValue(), Integer.MAX_VALUE)));
-        return text(answer.text(), answer.error());
+        String softwareHint = answer.noMatch() ? keys.softwareHintOf(keyId).orElse("") : "";
+        return text(softwareHint.isEmpty() ? answer.text() : answer.text() + "\n\n" + softwareHint, answer.error());
     }
 
     private static String string(Object value) {

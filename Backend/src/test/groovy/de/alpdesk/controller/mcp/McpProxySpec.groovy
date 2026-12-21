@@ -2,6 +2,7 @@ package de.alpdesk.controller.mcp
 
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.mcp.McpKeyService
 import de.alpdesk.services.mcp.FakeMcpSoftware
 import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource
 import io.micronaut.http.HttpRequest
@@ -782,6 +783,71 @@ class McpProxySpec extends Specification {
     }
 
     /** A tenant with a chat model, a connected software with its reading tool on and a key given it. */
+    def "a search without a passage names the key's software to look on in - one with passages and a key without software do not"() {
+        given: "a key with a passed-through software, and one of the tenant without"
+        def setup = searchable(tenantWithSoftware(true))
+        def plainKey = (api.call(setup.admin, "POST", "/tenant/admin/mcp-keys", [name: "Bank"]) as Map).plainKey as String
+        def hint = "What the documents do not hold may be in the company's connected software: Buchhaltung - call " +
+                "their tools, whose descriptions start with [<software>]."
+
+        expect: "nothing found: the software is named - for its own key only"
+        toolText(setup.key, "search_knowledge", [query: "Urlaub"]) ==
+                "No passage of the company's documents matches \"Urlaub\". " + hint
+        toolText(plainKey, "search_knowledge", [query: "Urlaub"]) == "No passage of the company's documents matches \"Urlaub\"."
+
+        and: "a filter of the list that matches no document says it too - the tool's description never"
+        !(rpc(setup.key, "tools/list").result.tools as List<Map>).find { it.name == "search_knowledge" }.description
+                .contains("connected software")
+        toolText(setup.key, "list_documents", [filter: "urlaub"]).endsWith(hint)
+        !toolText(setup.key, "list_documents", [:]).contains("connected software")
+        !toolText(plainKey, "list_documents", [filter: "urlaub"]).contains("connected software")
+
+        when: "a document is found"
+        def document = api.upload(setup.admin, "urlaub.txt", "Urlaub wird im Januar beantragt.")
+        api.awaitDocument(setup.admin, document.id)
+        def found = toolText(setup.key, "search_knowledge", [query: "Urlaub"])
+
+        then:
+        found.contains("Urlaub wird im Januar beantragt.")
+        !found.contains("connected software")
+        !toolText(plainKey, "search_knowledge", [query: "Urlaub"]).contains("connected software")
+        !toolText(setup.key, "list_documents", [filter: "urlaub"]).contains("connected software")
+        software.calls().isEmpty()
+    }
+
+    def "a software the key reaches only through the assistant is not named - ask_assistant's description says it"() {
+        given:
+        def setup = searchable(tenantWithSoftware(false))
+
+        expect:
+        toolText(setup.key, "search_knowledge", [query: "Urlaub"]) == "No passage of the company's documents matches \"Urlaub\"."
+    }
+
+    def "the hint names the software passed through"() {
+        expect:
+        McpKeyService.softwareHint(passed).orElse(null) == hint
+
+        where:
+        passed             || hint
+        []                 || null
+        ["Lager"]          || "What the documents do not hold may be in the company's connected software: Lager - call their tools, whose descriptions start with [<software>]."
+        ["Lager", "Kasse"] || "What the documents do not hold may be in the company's connected software: Lager, Kasse - call their tools, whose descriptions start with [<software>]."
+    }
+
+    /** The tenant with an embedding model and its key - search_knowledge answers. */
+    private Map searchable(Map setup) {
+        api.call(setup.admin, "PUT", "/tenant/admin/provider-keys/OPENAI", [apiKey: "sk-own-openai-key-1"])
+        api.call(setup.admin, "PUT", "/tenant/admin/embedding-model", [modelId: setup.embedding.id])
+        setup
+    }
+
+    /** The text of a tool's answer that is no error. */
+    private String toolText(String key, String name, Map arguments) {
+        def result = rpc(key, "tools/call", [name: name, arguments: arguments]).result
+        assert !result.isError
+        result.content[0].text as String
+    }
+
     private Map tenantWithSoftware(boolean passesThrough, String name = "Buchhaltung") {
         def tenant = api.tenant()
         def admin = api.tenantAdminToken(tenant.id)
@@ -797,7 +863,8 @@ class McpProxySpec extends Specification {
             api.call(admin, "PUT", "/tenant/admin/mcp-connections/${connection.id}/pass-through", [passesThrough: true])
         }
         def created = api.call(admin, "POST", "/tenant/admin/mcp-keys", [name: "Claude", connectionIds: [connection.id]]) as Map
-        [tenant: tenant, admin: admin, connection: connection, key: created.plainKey as String, keyId: created.key.id]
+        [tenant: tenant, admin: admin, connection: connection, key: created.plainKey as String, keyId: created.key.id,
+         embedding: embedding]
     }
 
     /** Both tools on - the changing one must stay back all the same. */

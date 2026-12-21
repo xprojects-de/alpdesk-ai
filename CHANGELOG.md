@@ -43,6 +43,11 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Changed
 
+- **An MCP client that searches by itself is pointed to the connected software**: for an MCP key with software
+  passed through to MCP clients, a `search_knowledge` that finds no passage now ends with a sentence naming that
+  software, and so does a `list_documents` filter that matches no document. A small model used to stop at "nothing
+  found" although the answer was one tool call away. Other keys read the same texts as before. What lies in which
+  software is best said in the MCP key's description, which a client's model reads with every question.
 - Libraries updated: Micronaut 5.2.10 (with the fixes of its network library), the AI provider library 1.25.0, the
   AWS library 2.61.4, the PDF library 1.2.9 and Angular 22.3.4.
 - The sandbox images come with updated libraries (python-dateutil 4.0.0 with its own time zone data, Starlette 1.11.2,

@@ -63,8 +63,8 @@ public class DocumentList {
     record Request(@Nullable String filter, @Nullable String area, @Nullable String folder, int page) {
     }
 
-    /** The text the client's model reads; error: a tool error. */
-    record Answer(String text, boolean error) {
+    /** The text the client's model reads; error: a tool error; noMatch: a filter was given and no document matches. */
+    record Answer(String text, boolean error, boolean noMatch) {
     }
 
     private record Group(String label, @Nullable Long areaId) {
@@ -78,7 +78,7 @@ public class DocumentList {
         if (request.area() != null && !request.area().isBlank()) {
             Group chosen = chosen(groups, request.area().strip());
             if (chosen == null) {
-                return new Answer(unknownArea(request.area().strip(), groups), true);
+                return new Answer(unknownArea(request.area().strip(), groups), true, false);
             }
             groups = List.of(chosen);
         }
@@ -92,9 +92,10 @@ public class DocumentList {
         int pages = Math.max(1, (lines.size() + PAGE - 1) / PAGE);
         if (request.page() > pages) {
             return new Answer("There " + (pages == 1 ? "is only 1 page" : "are only " + pages + " pages") + " - call "
-                    + "again with page 1" + (pages == 1 ? "." : " to " + pages + "."), false);
+                    + "again with page 1" + (pages == 1 ? "." : " to " + pages + "."), false, false);
         }
-        return new Answer(render(dataSource, groups, overviews, lines, narrowed, request.page(), pages), false);
+        return new Answer(render(dataSource, groups, overviews, lines, narrowed, request.page(), pages), false,
+                !words.isEmpty() && lines.isEmpty());
     }
 
     /** The company knowledge first, then the key's areas by name - each a group of its own. */

@@ -218,6 +218,39 @@ public class McpKeyService {
                 + "company, with their full context.");
     }
 
+    /**
+     * Where the client's model looks on when the documents do not hold what was asked - the key's software passed
+     * through, by name: its tools the client calls itself. A model that searches by itself otherwise stops at "nothing
+     * found", although the answer is one tool away (a small model did, in a test of 21 December 2026) - the same step
+     * the chat takes before it says so. Only software with a reading tool turned on, so nothing is named the client
+     * cannot call. Software the client reaches through the assistant alone is not named (decided 21 December 2026):
+     * ask_assistant's description says it, and the hint would send a model to a second model's answer. Not in a
+     * tool's description either: what lies where the tenant admin says better, in the key's description. Empty: none.
+     */
+    public Optional<String> softwareHintOf(Long mcpKeyId) {
+        Optional<TenantMcpKey> key = keys.findById(mcpKeyId);
+        if (key.isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> passed = new ArrayList<>();
+        for (McpTools.Offered offered : mcpTools.forMcpKey(key.get().tenantId(), mcpKeyId)) {
+            McpConnection connection = offered.connection();
+            if (connection.passesThrough() && connection.protocol() == McpConnectionProtocol.MCP
+                    && !passed.contains(connection.name())) {
+                passed.add(connection.name());
+            }
+        }
+        return softwareHint(passed);
+    }
+
+    static Optional<String> softwareHint(List<String> passed) {
+        if (passed.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("What the documents do not hold may be in the company's connected software: "
+                + String.join(", ", passed) + " - call their tools, whose descriptions start with [<software>].");
+    }
+
     private boolean hasWebSearch(Long tenantId) {
         return models.findUsable(tenantId).stream().anyMatch(model -> model.kind() == ModelKind.WEB_SEARCH);
     }
