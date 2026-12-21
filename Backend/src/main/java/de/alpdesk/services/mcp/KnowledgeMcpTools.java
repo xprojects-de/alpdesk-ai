@@ -158,17 +158,17 @@ public class KnowledgeMcpTools {
         try {
             int count = assistants.forQuestion(tenant.id(), null).searchResults();
             List<KnowledgeSearch.Hit> hits = knowledge.search(tenant, null, scope, searched, count);
-            return text(passages(tenant, scope, searched, hits, keys.softwareHintOf(keyId).orElse("")), false);
+            if (hits.isEmpty()) {
+                return text(("No passage of the company's documents matches \"" + searched + "\". "
+                        + keys.softwareHintOf(keyId).orElse("")).strip(), false);
+            }
+            return text(passages(tenant, scope, hits), false);
         } catch (ServiceException e) {
             return text(e.getMessage(), true);
         }
     }
 
-    private String passages(Tenant tenant, KnowledgeScope scope, String query, List<KnowledgeSearch.Hit> hits,
-                            String softwareHint) {
-        if (hits.isEmpty()) {
-            return ("No passage of the company's documents matches \"" + query + "\". " + softwareHint).strip();
-        }
+    private String passages(Tenant tenant, KnowledgeScope scope, List<KnowledgeSearch.Hit> hits) {
         StringBuilder result = new StringBuilder();
         Map<Long, String> texts = new HashMap<>();
         boolean partsOfLongerDocuments = false;

@@ -42,6 +42,12 @@ public class DocumentList {
      * message, one on a customers' folder a folder per customer - thousands of lines no MCP client takes.
      */
     static final int MAX_FOLDERS = 200;
+    /**
+     * The documents a filter's words may match in path or text beginning, before the titles are checked: each match is
+     * loaded with 2,000 characters of its text. Beyond it the answer asks to narrow the filter - a word that stands in
+     * nearly every text would load a large knowledge at once.
+     */
+    static final int MAX_FILTERED = 5_000;
     static final String COMPANY_KNOWLEDGE = "Company knowledge";
     /** How the folder overview names the documents without a folder - and how the folder argument asks for them. */
     static final String NO_FOLDER = "(no folder)";
@@ -88,7 +94,14 @@ public class DocumentList {
         boolean narrowed = !words.isEmpty() || folder != null;
         List<Group> overviews = narrowed ? List.of() : tooLarge(dataSource, groups);
         List<Group> listed = groups.stream().filter(group -> !overviews.contains(group)).toList();
-        List<Line> lines = lines(dataSource, listed, folder, words);
+        List<ListedDocument> found = listed.isEmpty() ? List.of() : documents.findListed(dataSource,
+                hasCompany(listed), areaIds(listed), folder, words, MAX_FILTERED + 1);
+        if (found.size() > MAX_FILTERED) {
+            return new Answer("More than " + number(MAX_FILTERED) + " documents have \"" + String.join(" ", words)
+                    + "\" in their path or at the start of their text - too many to list. Narrow the filter: add a "
+                    + "word, or name a folder or an area.", false, false);
+        }
+        List<Line> lines = lines(listed, found, words);
         int pages = Math.max(1, (lines.size() + PAGE - 1) / PAGE);
         if (request.page() > pages) {
             return new Answer("There " + (pages == 1 ? "is only 1 page" : "are only " + pages + " pages") + " - call "
@@ -154,16 +167,13 @@ public class DocumentList {
     }
 
     /**
-     * The documents of these groups in group order, by path. The words are checked in SQL against path and text
-     * beginning (coarse), then here against path and title - the title exists only here. Without words the text's
-     * beginnings are not read here: only the page shown needs them ({@link #withTitles}).
+     * The documents found, in group order, by path. The words were checked in SQL against path and text beginning
+     * (coarse) and are checked here against path and title - the title exists only here. Without words the text's
+     * beginnings are not read: only the page shown needs them ({@link #withTitles}).
      */
-    private List<Line> lines(DataSource dataSource, List<Group> groups, @Nullable String folder, List<String> words) {
-        if (groups.isEmpty()) {
-            return List.of();
-        }
+    private static List<Line> lines(List<Group> groups, List<ListedDocument> found, List<String> words) {
         List<Line> lines = new ArrayList<>();
-        for (ListedDocument document : documents.findListed(dataSource, hasCompany(groups), areaIds(groups), folder, words)) {
+        for (ListedDocument document : found) {
             if (words.isEmpty() || matches(document.path(), title(document), words)) {
                 lines.add(new Line(groupOf(groups, document.areaId()), document));
             }

@@ -238,6 +238,31 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
         tool(setup.key, "list_documents", [page: 1.5]).isError
     }
 
+    def "a filter whose words stand in more documents than it may load asks to narrow it - one more word lists"() {
+        given: "one document more than the limit with the word in its text's beginning, three of them named apart"
+        def setup = knowledgeTenant()
+        def dataSource = dataSource(setup)
+        dataSource.connection.withCloseable { connection ->
+            connection.createStatement().withCloseable { statement ->
+                statement.execute("""INSERT INTO document (file_name, folder, content_type, size_bytes, text,
+                        reads_images, status, origin, content_hash, chunk_count, created_at, updated_at)
+                        SELECT CASE WHEN n <= 3 THEN 'wartung-' ELSE 'p-' END || n || '.txt', 'Archiv', 'text/plain',
+                        9, 'Protokoll', FALSE, 'READY', 'UPLOAD', 'hash-' || n, 1, now(), now()
+                        FROM generate_series(1, ${DocumentList.MAX_FILTERED + 1}) AS n""".toString())
+            }
+        }
+
+        when:
+        def tooMany = tool(setup.key, "list_documents", [filter: "protokoll"])
+        def narrowed = text(setup.key, [filter: "protokoll wartung"])
+
+        then:
+        !tooMany.isError
+        tooMany.content[0].text == 'More than 5,000 documents have "protokoll" in their path or at the start of ' +
+                "their text - too many to list. Narrow the filter: add a word, or name a folder or an area."
+        paths(narrowed) == (1..3).collect { "Archiv/wartung-${it}.txt" }
+    }
+
     def "more than 200 documents in a group and no folder or filter: the group shows its folders with their counts"() {
         given:
         def setup = knowledgeTenant()

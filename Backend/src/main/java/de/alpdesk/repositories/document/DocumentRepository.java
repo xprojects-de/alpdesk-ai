@@ -304,10 +304,12 @@ public class DocumentRepository {
      * with nothing of its text (counting a text's characters reads all of it), and the caller reads length and
      * beginning of the page it shows ({@link #findBeginnings}). folder: only that folder and
      * its sub-folders ("" for the documents without one), null for every folder. words: each occurs in the path or in
-     * the text's beginning, case-insensitive - a coarse cut the caller checks again against the title.
+     * the text's beginning, case-insensitive - a coarse cut the caller checks again against the title. With words at
+     * most limit documents come back, whichever the table gives first: each carries 2,000 characters, and a word
+     * that stands in nearly every text would bring a large knowledge's rows into memory at once.
      */
     public List<ListedDocument> findListed(DataSource dataSource, boolean withCompany, List<Long> areaIds,
-                                           @Nullable String folder, List<String> words) {
+                                           @Nullable String folder, List<String> words, int limit) {
         String ofText = words.isEmpty() ? "0 AS length, NULL AS beginning"
                 : "char_length(text) AS length, left(text, " + LISTED_BEGINNING + ") AS beginning";
         StringBuilder sql = new StringBuilder("SELECT id, folder, file_name, area_id, updated_at, " + ofText
@@ -318,6 +320,9 @@ public class DocumentRepository {
         for (int i = 0; i < words.size(); i++) {
             sql.append(" AND (strpos(lower(folder || '/' || file_name), ?) > 0 OR strpos(lower(left(text, ")
                     .append(LISTED_BEGINNING).append(")), ?) > 0)");
+        }
+        if (!words.isEmpty()) {
+            sql.append(" LIMIT ").append(limit);
         }
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql.toString())) {
