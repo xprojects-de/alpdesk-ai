@@ -69,7 +69,7 @@ public class KnowledgeMcpTools {
             {
               "type": "object",
               "properties": {
-                "filter": {"type": "string", "description": "Optional - words that occur in the documents' path or title, ignoring case"},
+                "filter": {"type": "string", "description": "Optional - words that occur in the documents' path, ignoring case"},
                 "area": {"type": "string", "description": "Optional - list one group only: an area's name, or Company knowledge"},
                 "folder": {"type": "string", "description": "Optional - a folder with its sub-folders, e.g. Handbuch/Wartung; (no folder) for the documents without one"},
                 "page": {"type": "integer", "description": "Optional - the page of a long list, from 1"}
@@ -283,7 +283,7 @@ public class KnowledgeMcpTools {
 
     static String listDescription(String company) {
         return "Lists the documents of " + company + " - the company knowledge and each knowledge area this access "
-                + "reaches, one line per document: its path, title, id, length in characters and last change. Use it to "
+                + "reaches, one line per document: its path, id, length in characters and last change. Use it to "
                 + "see which documents there are, or to find one by its name or folder; read one by its id with "
                 + READ_DOCUMENT + ". For facts inside the documents use " + SEARCH_KNOWLEDGE + ". A large knowledge "
                 + "shows its folders first: list one with folder, or narrow down with filter.";

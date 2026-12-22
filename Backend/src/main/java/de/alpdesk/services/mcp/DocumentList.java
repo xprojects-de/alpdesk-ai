@@ -4,9 +4,7 @@ import de.alpdesk.entities.document.KnowledgeArea;
 import de.alpdesk.entities.tenant.Tenant;
 import de.alpdesk.repositories.document.DocumentRepository;
 import de.alpdesk.repositories.document.DocumentRepository.FolderCount;
-import de.alpdesk.repositories.document.DocumentRepository.Beginning;
 import de.alpdesk.repositories.document.DocumentRepository.ListedDocument;
-import de.alpdesk.services.document.DocumentIndexer;
 import de.alpdesk.services.document.KnowledgeAreaService;
 import de.alpdesk.services.document.KnowledgeScope;
 import de.alpdesk.services.tenant.TenantDatabases;
@@ -28,8 +26,8 @@ import java.util.stream.Stream;
 /**
  * The MCP server's list of the documents a key finds (list_documents, docs/architecture/mcp.md "Searching the
  * knowledge"): the company knowledge and each of the key's areas as a group of its own, one line per READY document -
- * path, title, id, length, last change - so the client's model sees what there is and reads by id with read_document.
- * No model is called: the title is the one the indexer puts in front of every chunk, computed from the text's beginning.
+ * path, id, length, last change - so the client's model sees what there is and reads by id with read_document.
+ * No model is called, and nothing of a text is read but its length.
  * <p>
  * A group of more than {@value #PAGE} documents shows its folders with their counts instead, unless the call narrows
  * it with a filter or a folder; then the documents are listed {@value #PAGE} a page.
@@ -43,13 +41,7 @@ public class DocumentList {
      * message, one on a customers' folder a folder per customer - thousands of lines no MCP client takes.
      */
     static final int MAX_FOLDERS = 200;
-    /**
-     * The documents a filter's words may match in path or text beginning, before the titles are checked: each match is
-     * loaded with 2,000 characters of its text. Beyond it the answer asks to narrow the filter - a word that stands in
-     * nearly every text would load a large knowledge at once.
-     */
-    static final int MAX_FILTERED = 5_000;
-    /** A filter is a few words: each one is a condition of the statement, read against every document's beginning. */
+    /** A filter is a few words: each one is a condition of the statement, read against every document's path. */
     static final int MAX_FILTER_LENGTH = 200;
     static final String COMPANY_KNOWLEDGE = "Company knowledge";
     /** How the folder overview names the documents without a folder - and how the folder argument asks for them. */
@@ -68,7 +60,7 @@ public class DocumentList {
         this.zone = ZoneId.of(zone);
     }
 
-    /** What the call asks for: words of path or title, one group by its name, a folder with its sub-folders, a page. */
+    /** What the call asks for: words of the path, one group by its name, a folder with its sub-folders, a page. */
     record Request(@Nullable String filter, @Nullable String area, @Nullable String folder, int page) {
     }
 
@@ -101,14 +93,9 @@ public class DocumentList {
         boolean narrowed = !words.isEmpty() || folder != null;
         List<Group> overviews = narrowed ? List.of() : tooLarge(dataSource, groups);
         List<Group> listed = groups.stream().filter(group -> !overviews.contains(group)).toList();
-        List<ListedDocument> found = listed.isEmpty() ? List.of() : documents.findListed(dataSource,
-                hasCompany(listed), areaIds(listed), folder, words, MAX_FILTERED + 1);
-        if (!words.isEmpty() && found.size() > MAX_FILTERED) {
-            return new Answer("More than " + number(MAX_FILTERED) + " documents have \"" + String.join(" ", words)
-                    + "\" in their path or at the start of their text - too many to list. Narrow the filter: add a "
-                    + "word, or name a folder or an area.", false, false);
-        }
-        List<Line> lines = lines(listed, found, words);
+        List<ListedDocument> found = listed.isEmpty() ? List.of()
+                : documents.findListed(dataSource, hasCompany(listed), areaIds(listed), folder, words);
+        List<Line> lines = lines(listed, found);
         int pages = Math.max(1, (lines.size() + PAGE - 1) / PAGE);
         if (request.page() > pages) {
             return new Answer("There " + (pages == 1 ? "is only 1 page" : "are only " + pages + " pages") + " - call "
@@ -173,17 +160,11 @@ public class DocumentList {
         return groups.stream().filter(group -> counts.getOrDefault(group.areaId(), 0) > PAGE).toList();
     }
 
-    /**
-     * The documents found, in group order, by path. The words were checked in SQL against path and text beginning
-     * (coarse) and are checked here against path and title - the title exists only here. Without words the text's
-     * beginnings are not read: only the page shown needs them ({@link #withTitles}).
-     */
-    private static List<Line> lines(List<Group> groups, List<ListedDocument> found, List<String> words) {
+    /** The documents found, in group order, by path. */
+    private static List<Line> lines(List<Group> groups, List<ListedDocument> found) {
         List<Line> lines = new ArrayList<>();
         for (ListedDocument document : found) {
-            if (words.isEmpty() || matches(document.path(), title(document), words)) {
-                lines.add(new Line(groupOf(groups, document.areaId()), document));
-            }
+            lines.add(new Line(groupOf(groups, document.areaId()), document));
         }
         lines.sort(Comparator.<Line>comparingInt(line -> groups.indexOf(line.group()))
                 .thenComparing(line -> line.document().path().toLowerCase(Locale.ROOT))
@@ -191,34 +172,11 @@ public class DocumentList {
         return lines;
     }
 
-    /**
-     * The indexer's title, from the beginning of the text: when the text goes on, its last line may be cut off - left
-     * out, so no shortened line becomes the title (a document whose title comes later shows its path alone).
-     */
-    static String title(ListedDocument document) {
-        String beginning = document.beginning();
-        int lastBreak = beginning.lastIndexOf('\n');
-        if (document.length() > DocumentRepository.LISTED_BEGINNING && lastBreak > 0) {
-            beginning = beginning.substring(0, lastBreak);
-        }
-        return DocumentIndexer.title(beginning);
-    }
-
-    private static boolean matches(String path, String title, List<String> words) {
-        String inPath = path.toLowerCase(Locale.ROOT);
-        String inTitle = title.toLowerCase(Locale.ROOT);
-        for (String word : words) {
-            if (!inPath.contains(word) && !inTitle.contains(word)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private String render(DataSource dataSource, List<Group> groups, List<Group> overviews, List<Line> lines,
                           boolean narrowed, int page, int pages) {
         List<Line> ofPage = lines.subList((page - 1) * PAGE, Math.min(lines.size(), page * PAGE));
-        List<Line> shown = withTitles(dataSource, groups, ofPage);
+        Map<Long, Integer> lengths = lengths(dataSource, groups, ofPage);
+        List<Line> shown = ofPage.stream().filter(line -> lengths.containsKey(line.document().id())).toList();
         StringBuilder text = new StringBuilder();
         for (Group group : groups) {
             if (overviews.contains(group)) {
@@ -228,13 +186,13 @@ public class DocumentList {
                 continue;
             }
             List<Line> ofGroup = shown.stream().filter(line -> line.group().equals(group)).toList();
-            // Counted without the documents that left the group since the list was read (withTitles).
+            // Counted without the documents that left the group since the list was read (lengths).
             long all = count(lines, group) - (count(ofPage, group) - ofGroup.size());
             if (all == 0 && page == 1) {
                 text.append(group.label()).append(narrowed ? ": no document matches.\n\n" : ": no documents.\n\n");
             } else if (!ofGroup.isEmpty()) {
                 text.append(group.label()).append(" (").append(documentCount(all)).append("):\n");
-                ofGroup.forEach(line -> text.append(line(line)).append('\n'));
+                ofGroup.forEach(line -> text.append(line(line.document(), lengths.get(line.document().id()))).append('\n'));
                 text.append('\n');
             }
         }
@@ -253,36 +211,20 @@ public class DocumentList {
     }
 
     /**
-     * The lines of a page with their texts' lengths and beginnings, read now where the list was made without them. A
-     * document that is no longer one of these groups' READY ones - replaced, moved or deleted since the list was
-     * read - is left out.
+     * The lengths of a page's texts, read now where the list was made without them. A document that is no longer one
+     * of these groups' READY ones - replaced, moved or deleted since the list was read - has none and is left out.
      */
-    private List<Line> withTitles(DataSource dataSource, List<Group> groups, List<Line> shown) {
-        List<Long> missing = shown.stream().map(Line::document).filter(document -> document.beginning() == null)
-                .map(ListedDocument::id).toList();
-        if (missing.isEmpty()) {
-            return shown;
+    private Map<Long, Integer> lengths(DataSource dataSource, List<Group> groups, List<Line> ofPage) {
+        if (ofPage.isEmpty()) {
+            return Map.of();
         }
-        Map<Long, Beginning> beginnings =
-                documents.findBeginnings(dataSource, hasCompany(groups), areaIds(groups), missing);
-        List<Line> titled = new ArrayList<>();
-        for (Line line : shown) {
-            Beginning beginning = beginnings.get(line.document().id());
-            if (line.document().beginning() != null) {
-                titled.add(line);
-            } else if (beginning != null) {
-                titled.add(new Line(line.group(), line.document().with(beginning)));
-            }
-        }
-        return titled;
+        List<Long> ids = ofPage.stream().map(line -> line.document().id()).toList();
+        return documents.findLengths(dataSource, hasCompany(groups), areaIds(groups), ids);
     }
 
-    private String line(Line line) {
-        ListedDocument document = line.document();
-        String title = title(document);
-        return "- \"" + document.path() + "\"" + (title.isEmpty() ? "" : " – " + title)
-                + " (document " + document.id() + ", " + number(document.length()) + " characters, updated "
-                + document.updatedAt().atZone(zone).toLocalDate() + ")";
+    private String line(ListedDocument document, int length) {
+        return "- \"" + document.path() + "\" (document " + document.id() + ", " + number(length)
+                + " characters, updated " + document.updatedAt().atZone(zone).toLocalDate() + ")";
     }
 
     /**

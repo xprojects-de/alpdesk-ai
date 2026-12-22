@@ -3,11 +3,9 @@ package de.alpdesk.controller.mcp
 import de.alpdesk.entities.document.DocumentOrigin
 import de.alpdesk.entities.document.DocumentStatus
 import de.alpdesk.repositories.document.DocumentRepository
-import de.alpdesk.repositories.document.DocumentRepository.ListedDocument
 import de.alpdesk.repositories.tenant.TenantRepository
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
-import de.alpdesk.services.mcp.DocumentList
 import de.alpdesk.services.tenant.TenantDatabases
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
@@ -19,13 +17,12 @@ import spock.lang.Shared
 import spock.lang.Specification
 
 import javax.sql.DataSource
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * The MCP server's list of the documents a key finds (list_documents): the company knowledge and each of the key's
- * areas as a group of its own, one line per READY document with path, title, id, length and last change - nothing of
+ * areas as a group of its own, one line per READY document with path, id, length and last change - nothing of
  * another area or tenant, a large group by folder, a long list in pages. No model is called.
  * <p>
  * Most documents are stored through the repository and marked READY: the list reads the table, not the embeddings.
@@ -57,14 +54,14 @@ class McpDocumentListSpec extends Specification {
         fake.reset()
     }
 
-    def "a small knowledge: every document by path, with title, id, characters and date - one being embedded or failed is not listed"() {
+    def "a small knowledge: every document by path, with id, characters and date, nothing of its text - one being embedded or failed is not listed"() {
         given:
         def setup = knowledgeTenant()
         def uploaded = api.awaitDocument(setup.admin, api.upload(setup.admin, "wartung.txt",
                 "Wartungsplan der Anlage\nDie Wartung ist jeden Montag.").id)
         def heading = "# Regelung für Überstunden und Freizeitausgleich\n"
         def rule = stored(setup, "Arbeitszeit", "Überstunden.md", heading + "a" * (3_400 - heading.length()))
-        def untitled = stored(setup, "", "notiz.txt", "---\n|---|")
+        def note = stored(setup, "", "notiz.txt", "---\n|---|")
         stored(setup, "", "wartet.txt", "Wartet noch auf das Embedding", null, DocumentStatus.PENDING)
         stored(setup, "", "kaputt.txt", "Ist fehlgeschlagen", null, DocumentStatus.FAILED)
         def today = LocalDate.now(ZoneId.of("Europe/Berlin"))
@@ -76,9 +73,9 @@ class McpDocumentListSpec extends Specification {
         then:
         !result.isError
         result.content[0].text == """Company knowledge (3 documents):
-- "Arbeitszeit/Überstunden.md" – Regelung für Überstunden und Freizeitausgleich (document $rule, 3,400 characters, updated $today)
-- "notiz.txt" (document $untitled, 9 characters, updated $today)
-- "wartung.txt" – Wartungsplan der Anlage (document ${uploaded.id}, 53 characters, updated $today)
+- "Arbeitszeit/Überstunden.md" (document $rule, 3,400 characters, updated $today)
+- "notiz.txt" (document $note, 9 characters, updated $today)
+- "wartung.txt" (document ${uploaded.id}, 53 characters, updated $today)
 
 Read a document by its id with read_document - whole up to 12,000 characters, a longer one in parts; search_knowledge finds the passages that answer a question."""
         fake.chats.size() == chatsBefore
@@ -114,8 +111,8 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
         def withoutArea = text(setup.key, [:])
 
         then:
-        withArea.startsWith('Company knowledge (1 document):\n- "firma.txt" – Firmenregel')
-        withArea.contains('\n\nArea "Werkstatt" (1 document):\n- "werkstatt.txt" – Drehbank')
+        withArea.startsWith('Company knowledge (1 document):\n- "firma.txt"')
+        withArea.contains('\n\nArea "Werkstatt" (1 document):\n- "werkstatt.txt"')
         !withArea.contains("buero.txt")
         withoutArea.startsWith('Company knowledge (1 document):\n- "firma.txt"')
         !withoutArea.contains("Area ")
@@ -163,23 +160,24 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
         !listed.contains("fremd.txt")
     }
 
-    def "filter: every word in the path or the title, ignoring case - words further down the text do not count"() {
+    def "filter: every word in the path, ignoring case - words of the text do not count"() {
         given:
         def setup = knowledgeTenant()
         stored(setup, "Arbeitszeit", "Überstunden.md", "# Regelung für Freizeitausgleich\nDie Wartung ruht.")
-        stored(setup, "Technik", "anlage.md", "# Wartungsplan der Anlage\nMontags")
+        stored(setup, "Technik", "Wartungsplan.md", "# Anlage\nMontags")
         stored(setup, "", "liste.txt", "Preisliste\nÜberstunden werden hier nicht geregelt.")
 
         expect:
         paths(text(setup.key, [filter: filter])) == listed
 
         where:
-        filter                        || listed
-        "überstunden"                 || ["Arbeitszeit/Überstunden.md"]
-        "WARTUNGSPLAN"                || ["Technik/anlage.md"]
-        "arbeitszeit freizeitausgleich" || ["Arbeitszeit/Überstunden.md"]
-        "anlage montags"              || []
-        "md"                          || ["Arbeitszeit/Überstunden.md", "Technik/anlage.md"]
+        filter                          || listed
+        "überstunden"                   || ["Arbeitszeit/Überstunden.md"]
+        "WARTUNGSPLAN"                  || ["Technik/Wartungsplan.md"]
+        "technik wartungsplan"          || ["Technik/Wartungsplan.md"]
+        "freizeitausgleich"             || []
+        "wartungsplan montags"          || []
+        "md"                            || ["Arbeitszeit/Überstunden.md", "Technik/Wartungsplan.md"]
     }
 
     def "a filter and a folder only narrow what the key finds - never another area's documents"() {
@@ -187,14 +185,14 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
         def setup = knowledgeTenant()
         def workshop = area(setup, "Werkstatt")
         def office = area(setup, "Büro")
-        stored(setup, "Regeln", "firma.txt", "Wartung der Firma")
-        stored(setup, "Regeln", "werkstatt.txt", "Wartung der Drehbank", workshop)
-        stored(setup, "Regeln", "buero.txt", "Wartung des Druckers", office)
+        stored(setup, "Regeln", "wartung-firma.txt", "Wartung der Firma")
+        stored(setup, "Regeln", "wartung-werkstatt.txt", "Wartung der Drehbank", workshop)
+        stored(setup, "Regeln", "wartung-buero.txt", "Wartung des Druckers", office)
         def workshopKey = mcpKey(setup, [workshop])
 
         expect:
-        paths(text(workshopKey, arguments)) == ["Regeln/firma.txt", "Regeln/werkstatt.txt"]
-        paths(text(setup.key, arguments)) == ["Regeln/firma.txt"]
+        paths(text(workshopKey, arguments)) == ["Regeln/wartung-firma.txt", "Regeln/wartung-werkstatt.txt"]
+        paths(text(setup.key, arguments)) == ["Regeln/wartung-firma.txt"]
 
         where:
         arguments << [[filter: "wartung"], [folder: "Regeln"], [filter: "wartung regeln", folder: "regeln"]]
@@ -203,7 +201,7 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
     def "a filter is a few words - a longer one is refused, a word given twice counts once"() {
         given:
         def setup = knowledgeTenant()
-        stored(setup, "", "a.txt", "Wartung")
+        stored(setup, "", "wartung.txt", "Text")
 
         when:
         def tooLong = tool(setup.key, "list_documents", [filter: "wartung " * 30])
@@ -211,28 +209,7 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
         then:
         tooLong.isError
         tooLong.content[0].text == "The filter is too long - a few words of at most 200 characters together."
-        paths(text(setup.key, [filter: "wartung Wartung wartung"])) == ["a.txt"]
-    }
-
-    def "a folder of more documents than a filter may load is listed in pages - the limit is the filter's alone"() {
-        given:
-        def setup = knowledgeTenant()
-        dataSource(setup).connection.withCloseable { connection ->
-            connection.createStatement().withCloseable { statement ->
-                statement.execute("""INSERT INTO document (file_name, folder, content_type, size_bytes, text,
-                        reads_images, status, origin, content_hash, chunk_count, created_at, updated_at)
-                        SELECT 'p-' || n || '.txt', 'Archiv', 'text/plain', 9, 'Protokoll', FALSE, 'READY', 'UPLOAD',
-                        'hash-' || n, 1, now(), now()
-                        FROM generate_series(1, ${DocumentList.MAX_FILTERED + 1}) AS n""".toString())
-            }
-        }
-
-        when:
-        def first = text(setup.key, [folder: "Archiv"])
-
-        then:
-        paths(first).size() == 200
-        first.contains("Page 1 of 26 - call again with page 2.")
+        paths(text(setup.key, [filter: "wartung Wartung wartung"])) == ["wartung.txt"]
     }
 
     def "nothing matches: the group says so"() {
@@ -275,8 +252,8 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
         first.startsWith("Company knowledge (205 documents):\n")
         paths(first).size() == 200
         paths(first).first() == "Archiv/protokoll-001.txt"
-        first.contains('- "Archiv/protokoll-001.txt" – Protokoll 1 (document ')
-        second.contains('- "Archiv/protokoll-205.txt" – Protokoll 205 (document ')
+        first.contains('- "Archiv/protokoll-001.txt" (document ')
+        second.contains('- "Archiv/protokoll-205.txt" (document ')
         first.contains("\n\nPage 1 of 2 - call again with page 2.\n\n")
         paths(second) == (201..205).collect { "Archiv/protokoll-${it}.txt" }
         second.contains("\n\nPage 2 of 2.\n\n")
@@ -289,31 +266,6 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
             invalid.isError && invalid.content[0].text == "The page must be a whole number from 1."
         }
         tool(setup.key, "list_documents", [page: 1.5]).isError
-    }
-
-    def "a filter whose words stand in more documents than it may load asks to narrow it - one more word lists"() {
-        given: "one document more than the limit with the word in its text's beginning, three of them named apart"
-        def setup = knowledgeTenant()
-        def dataSource = dataSource(setup)
-        dataSource.connection.withCloseable { connection ->
-            connection.createStatement().withCloseable { statement ->
-                statement.execute("""INSERT INTO document (file_name, folder, content_type, size_bytes, text,
-                        reads_images, status, origin, content_hash, chunk_count, created_at, updated_at)
-                        SELECT CASE WHEN n <= 3 THEN 'wartung-' ELSE 'p-' END || n || '.txt', 'Archiv', 'text/plain',
-                        9, 'Protokoll', FALSE, 'READY', 'UPLOAD', 'hash-' || n, 1, now(), now()
-                        FROM generate_series(1, ${DocumentList.MAX_FILTERED + 1}) AS n""".toString())
-            }
-        }
-
-        when:
-        def tooMany = tool(setup.key, "list_documents", [filter: "protokoll"])
-        def narrowed = text(setup.key, [filter: "protokoll wartung"])
-
-        then:
-        !tooMany.isError
-        tooMany.content[0].text == 'More than 5,000 documents have "protokoll" in their path or at the start of ' +
-                "their text - too many to list. Narrow the filter: add a word, or name a folder or an area."
-        paths(narrowed) == (1..3).collect { "Archiv/wartung-${it}.txt" }
     }
 
     def "more than 200 documents in a group and no folder or filter: the group shows its folders with their counts"() {
@@ -337,7 +289,7 @@ Read a document by its id with read_document - whole up to 12,000 characters, a 
 List them with folder (e.g. "Archiv") or narrow down with filter.
 
 Area "Werkstatt" (1 document):
-- "werkstatt.txt" – Drehbank""")
+- "werkstatt.txt" (document """)
         !listed.contains("Page ")
     }
 
@@ -363,18 +315,6 @@ Area "Werkstatt" (1 document):
 
         and: "a folder the overview left out is still listed by its name"
         (1..205).count { paths(text(setup.key, [folder: String.format("mail-%03d", it)])).size() >= 1 } == 205
-    }
-
-    def "the title comes from the text's beginning - a line cut off at its end never becomes the title"() {
-        expect:
-        DocumentList.title(listed(beginning, length)) == title
-
-        where:
-        beginning                                | length || title
-        "# Handbuch\nText"                        | 16     || "Handbuch"
-        "---\n" * 499 + "Abge"                    | 5_000  || ""
-        "---\n" * 499 + "Abge"                    | 2_000  || "Abge"
-        "Eine einzige lange Zeile " + "x" * 1_975 | 9_000  || "Eine einzige lange Zeile " + "x" * 95 + "…"
     }
 
     def "tools/list offers list_documents read-only, named by the tenant's brand"() {
@@ -439,10 +379,6 @@ Area "Werkstatt" (1 document):
             documents.updateStatus(dataSource, document.id(), status, "kaputt", 0)
         }
         document.id()
-    }
-
-    private static ListedDocument listed(String beginning, int length) {
-        new ListedDocument(1L, "", "a.md", null, length, Instant.now(), beginning)
     }
 
     private static List<Long> ids(String listed) {

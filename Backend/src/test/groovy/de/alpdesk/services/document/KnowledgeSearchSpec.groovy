@@ -171,18 +171,6 @@ class KnowledgeSearchSpec extends Specification {
         "„Leitbild“"                                      | "„Leitbild“"
     }
 
-    def "the title alone is the header's - the MCP server's document list shows the same: #text"() {
-        expect:
-        DocumentIndexer.title(text) == title
-        DocumentIndexer.contextHeader("a.md", text) == (title ? "a.md – " + title : "a.md") + "\n\n"
-
-        where:
-        text                             | title
-        "# Handbuch Wartung\nText"        | "Handbuch Wartung"
-        "x" * 130                        | "x" * 120 + "…"
-        "---\n|---|\n📊"                  | ""
-    }
-
     def "a document of nothing but markup has its path alone as header"() {
         expect:
         DocumentIndexer.contextHeader("a.md", "---\n|---|\n📊") == "a.md\n\n"

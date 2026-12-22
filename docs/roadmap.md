@@ -2787,7 +2787,7 @@ report only after step 1 is measured worth it. Related to point 47: the summary'
 chunks' context with one call per document instead of one per chunk.
 
 **The list built without the summaries** (21 December 2026, 2.1.0): the MCP server's `list_documents` lists what a key
-finds, each area apart, with path, the indexer's title, id, length and last change - no model call, no migration
+finds, each area apart, with path, id, length and last change - no model call, no migration
 ([architecture/mcp.md](architecture/mcp.md) "Searching the knowledge"). The summaries per document stay a proposal.
 
 ## 50 Documents into a table in a task

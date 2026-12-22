@@ -12,9 +12,8 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 - **The MCP server lists the documents**: a new tool `list_documents` shows an MCP client (Claude Code, claude.ai,
   Cowork, Copilot) which documents its key finds - the company knowledge and each of the key's areas apart, one line
-  per document with path, title, id, length and last change; `filter`, `area`, `folder` and pages of 200 narrow it
-  down, a large knowledge shows its folders first, and a filter that more than 5,000 documents match asks to be
-  narrowed. No model is called.
+  per document with path, id, length and last change; `filter` (words of the path), `area`, `folder` and pages of
+  200 narrow it down, and a large knowledge shows its folders first. No model is called.
 - **Old Word, Excel and PowerPoint files** (`.doc`, `.xls`, `.ppt`) are read like the other documents - uploaded, in a
   ZIP archive, pushed through `/api/v1/documents`, from a knowledge source's folder, and as files in the chat.
   Recognised by their content; macros in them are never run. A file made to unpack into more than 500 MB is refused.

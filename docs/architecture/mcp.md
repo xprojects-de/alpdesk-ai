@@ -16,7 +16,7 @@ their sources (file names); an answer may quote what the assistant read, since 1
 document (`read_document`, [ai-features.md](ai-features.md) "Reading on in a document": a how-to's whole example for
 Claude Code). Since 24 October 2026 it also searches and reads itself (`search_knowledge`, `read_document` - "Searching
 the knowledge" below): passages and parts of the documents it finds; since 21 December 2026 also the list of the
-documents it finds (`list_documents`: path, title, id, length, last change) - still never a download.
+documents it finds (`list_documents`: path, id, length, last change) - still never a download.
 Its answers and searches draw on the company
 knowledge and the knowledge areas of the MCP key it is asked with ([ai-features.md](ai-features.md) "Knowledge
 areas"), and - where the key may (off by default) - on the web ([ai-features.md](ai-features.md) "Web search"; the
@@ -278,36 +278,29 @@ the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMc
 - **`list_documents(filter?, area?, folder?, page?)`** (decided 21 December 2026): a search finds passages, not an
   overview - the client's model could not see what the knowledge holds. The list shows exactly what `search_knowledge`
   finds for the key (READY documents only, so `read_document` reads every id listed), each group apart and never
-  merged: "Company knowledge" first, then `Area "<name>"` by name. One line per document: `- "<path>" – <title>
+  merged: "Company knowledge" first, then `Area "<name>"` by name. One line per document: `- "<path>"
   (document <id>, <n> characters, updated <date>)` - the length in characters (not the file size) tells the model
-  whether `read_document` returns it whole (up to 12,000) or in parts; the date in `app.timezone`. **The title is the
-  indexer's** (`DocumentIndexer.title`, the same rule that heads every chunk - first line with a letter or a digit,
-  without markup, at most 120 characters), computed from the first 2,000 characters of the stored text
-  (`DocumentRepository.findListed`): not stored, no migration, and not parsed out of the chunks (a path may contain
-  " – "); a last line cut off by the 2,000 is left out, so a cut line never becomes the title. Without a title: the
-  path alone. **No model is called** - deliberately not tied to roadmap point 49's summaries per document (decided 21
-  December 2026: the list is useful without them, and a summary would cost a model call per document version).
-  - `filter`: words that each occur in the path or the title, ignoring case. SQL cuts coarsely (each word in the path or
-    the text's first 2,000 characters), Java checks again against the computed title - the title exists only there.
+  whether `read_document` returns it whole (up to 12,000) or in parts; the date in `app.timezone`. **No title, nothing
+  of the text** (decided 22 December 2026): the first version showed the indexer's title - a text's first line - which
+  for letters, scans and tables is a letterhead or a column head, the same for many documents, and a third of every
+  line; what a document is about beyond its path is roadmap point 49's description per document, written by a model.
+  **No model is called** - deliberately not tied to point 49's summaries (decided 21 December 2026: the list is
+  useful without them, and a summary would cost a model call per document version).
+  - `filter`: words that each occur in the path, ignoring case (`DocumentRepository.findListed`) - a word of the text
+    is `search_knowledge`'s matter.
   - `area`: one group, an area of the key by its name (or its label as listed) or "Company knowledge". An unknown name
     and an area the key is not assigned to answer the same tool error, naming the groups the key can list.
   - `folder`: a folder with its sub-folders (ignoring case), `(no folder)` for the documents without one.
   - **Paging**: 200 documents a page over the whole list; the answer ends with "Page 1 of n - call again with page 2".
     A page beyond the end is said ("There are only n pages"), one below 1 is a tool error (not an integer: the SDK
-    refuses it against the schema). The page is cut in Java: a `folder` alone loads the matching rows without anything
-    of their text (id, path, date - a text's length too would read every text whole) and reads length and the 2,000
-    characters only of the page shown (`DocumentRepository.findBeginnings`, which checks READY and the key's groups
-    again: a push in between may have replaced a document's text and moved it to another area - such a document is
-    left out of the page) - a client software's push without folders puts tens of thousands of
-    documents under `(no folder)`; a `filter` loads the 2,000 characters of every match, which it needs for the title
-    - a scan of the table, no index, none needed today. **At most 5,000 matches** (`DocumentList.MAX_FILTERED`,
-    decided 21 December 2026): a word that stands in the path or text beginning of more documents - "der" in a
-    large knowledge - would load over 100 MB for one call, so the answer says "More than 5,000 documents have ... -
-    too many to list. Narrow the filter: add a word, or name a folder or an area." (no tool error, no hint to the
-    software); within the limit a call holds some 10 to 30 MB at most. The limit is the filter's alone - a `folder`
-    without one loads no text and lists however many documents it has, in pages. A filter is a few words: more than
-    200 characters are a tool error (`MAX_FILTER_LENGTH`), and a word given twice counts once - every word is a
-    condition of the statement, read against every document's beginning (security review 21 December 2026).
+    refuses it against the schema). The page is cut in Java: the matching rows are loaded without anything of their
+    text (id, path, date - a text's length too would read every text whole), and the lengths are read only of the page
+    shown (`DocumentRepository.findLengths`, which checks READY and the key's groups again: a push in between may have
+    replaced a document's text and moved it to another area - such a document is left out of the page) - a client
+    software's push without folders puts tens of thousands of documents under `(no folder)`. A scan of the table, no
+    index, none needed today. A filter is a few words: more than 200 characters are a tool error
+    (`MAX_FILTER_LENGTH`), and a word given twice counts once - every word is a condition of the statement, read
+    against every document's path (security review 21 December 2026).
   - **A large group** (more than 200 documents, no `filter` and no `folder`): its top folders with their counts
     (`(no folder)` for documents without one - pushed documents often have none) and a hint to list one with `folder`
     or narrow down with `filter`, instead of the documents. Up to 200 it lists them. Of more than 200 top folders
