@@ -304,7 +304,7 @@ class AssistantSpec extends Specification {
 
         and: "the template's answer source wins, the tenant's instructions stay"
         withTemplate.contains("you may add general")
-        withTemplate.contains('"General knowledge:"')
+        withTemplate.contains("that says this part is general knowledge")
         withTemplate.contains("never that something does not exist or is not documented")
         withTemplate.contains("another product - is named as a conclusion")
         withTemplate.contains("Du unterstützt die Trainer des Vereins.")
@@ -344,7 +344,8 @@ class AssistantSpec extends Specification {
         prompt.contains("Answer in the language of the question - also when the")
         prompt.contains("documents, the files or these instructions are in another language.")
         prompt.contains('"(Source: Manual.pdf)"')
-        prompt.contains('"General knowledge:"')
+        prompt.contains("that says this part is general knowledge")
+        !prompt.contains("General knowledge:")
         !prompt.contains("Quelle")
         !prompt.contains("Allgemeinwissen")
         !prompt.contains("Handbuch")

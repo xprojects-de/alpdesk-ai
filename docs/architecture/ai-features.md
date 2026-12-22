@@ -635,7 +635,7 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
 - **The system prompt** (`ChatService.instructions`): our rules first - the tools offered, where each statement comes
   from (the document's file name in brackets right after it - a list of sources at the end does not tell which
   statement rests on which document), the answer source (with `DOCUMENTS_FIRST` every part from general knowledge is a
-  paragraph or list item of its own beginning with "General knowledge:" in the answer's language, and the documents win
+  paragraph or list item of its own beginning with a short label in the answer's language, and the documents win
   where general practice differs - tuned on a test knowledge base, October 2026), what a search did not find
   (said as not found in the documents searched, never as not existing - a model may claim there is no documentation
   for something the documents do cover) and what is not in the passages (names, values, codes and settings never
@@ -643,16 +643,18 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
   similar product's values as "a safe bet"; a rule to mark it, not a ban, since the conclusion helps) - then
   "=== The company's instructions ===" (always) and "=== The instructions of the template ... ===", each with the note
   that they shape tone, form and content while the rules above still apply. A company cannot write the rules away.
-  The rules and their examples ("(Source: Manual.pdf)", "General knowledge:") are English, and the language rule says
+  The rules and their example ("(Source: Manual.pdf)") are English, and the language rule says
   it holds whatever language the documents, the files or the instructions have: German examples made GPT-5 answer an
-  English question in German (integration test of the release 1.2.0, October 2026).
+  English question in German (integration test of the release 1.2.0, October 2026). The label for general
+  knowledge is described, not quoted: with "General knowledge:" in the rule claude-sonnet-5-5 copied the English words
+  into German answers, also when told to translate them (December 2026) - its wording may therefore vary.
 - **The connected software is an answer source like the documents** (decided 21 December 2026): what a connected
   software's tools return is the company's own data, not general knowledge - no setting or switch for it, as with the
   web search ("Web search", "Not an answer source but a switch next to it"). With software tools offered for the
   question, "documents only" becomes "only from what the documents and the company's software (its tools' results)
   say" (`DOCUMENTS_AND_SOFTWARE_ONLY_RULES`; with web search "the documents, the company's software ... and the web
   pages found", `DOCUMENTS_SOFTWARE_AND_WEB_ONLY_RULES`); "documents first" gets a sentence that the software is asked
-  before general knowledge is added and its data never marked "General knowledge:" (`SOFTWARE_FIRST_RULES`); and what
+  before general knowledge is added and its data never marked as general knowledge (`SOFTWARE_FIRST_RULES`); and what
   a search did not find becomes `NOT_FOUND_WITH_SOFTWARE_RULES`: when the passages do not answer, or the question asks
   for the software's records, the model calls those of the software's tools that can answer it first - none where no
   tool fits the question, so a question about holidays does not go to a tool for invoices - and says it found nothing

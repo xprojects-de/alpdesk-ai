@@ -6,7 +6,7 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
-## [2.1.0] - unreleased
+## [2.1.0] - 2026-12-2
 
 ### Added
 
@@ -56,6 +56,8 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- Parts of an answer from general knowledge were marked with the English "General knowledge:" in answers in other
+  languages; the mark is now in the answer's language, its wording may vary a little.
 - A topic switched off in a conversation stayed off for good once it was the only connected software the user still
   reached - there was no chip left to switch it on again. It now answers again.
 - The transcript of a very long recording could end mid-sentence without saying so, and a model that cannot listen

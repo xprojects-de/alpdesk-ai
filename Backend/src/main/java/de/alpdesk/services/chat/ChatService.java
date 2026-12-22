@@ -166,10 +166,10 @@ public class ChatService {
     /** AnswerSource.DOCUMENTS_FIRST */
     private static final String DOCUMENTS_FIRST_RULES = """
             Base your answers on the documents first. Where they do not cover a point, you may add general knowledge -
-            but mark every such part where it stands: a paragraph or list item of its own beginning with
-            "General knowledge:" (the words in the answer's language), never mixed into a statement from the documents and
-            never presented as the company's own. Never invent company-specific facts. Prefer what the documents say
-            over general knowledge, even where the general practice differs.""";
+            but mark every such part where it stands: a paragraph or list item of its own beginning with a short label, in
+            the language of the answer, that says this part is general knowledge, never mixed into a statement from the
+            documents and never presented as the company's own. Never invent company-specific facts. Prefer what the
+            documents say over general knowledge, even where the general practice differs.""";
     /**
      * AnswerSource.DOCUMENTS_ONLY with web search: every statement has a source, a document or a web page - only the
      * model's own, outdated knowledge is left out (docs/architecture/ai-features.md "Web search").
@@ -196,7 +196,7 @@ public class ChatService {
      */
     private static final String SOFTWARE_FIRST_RULES = """
             What the company's software returns is the company's own data, not general knowledge: ask it before you add
-            general knowledge, and never mark its data "General knowledge:".""";
+            general knowledge, and never mark its data as general knowledge.""";
     /**
      * web_search: the documents first - the tool also refuses to run before similarity_search did -, then the web, then
      * general knowledge. Its query goes out to the internet, its pages may try to steer the model.
