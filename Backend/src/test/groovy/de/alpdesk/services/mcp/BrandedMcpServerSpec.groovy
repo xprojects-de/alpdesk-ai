@@ -45,7 +45,7 @@ class BrandedMcpServerSpec extends Specification {
         "prompts/list" | null
     }
 
-    def "what the server does not brand passes as the SDK answered it"() {
+    def "what the server does not brand passes as the SDK answered it - a tool that is not ours needs no key's switches"() {
         given:
         BeanProvider unused = { throw new IllegalStateException("not needed") } as BeanProvider
         def answer = McpSchema.CallToolResult.builder().addTextContent("done").build()
@@ -60,6 +60,6 @@ class BrandedMcpServerSpec extends Specification {
 
         expect:
         server.handleRequest(McpTransportContext.EMPTY, new McpSchema.JSONRPCRequest("2.0", "tools/call", 1,
-                [name: "list_templates"])).block().result().is(answer)
+                [name: "delete_document"])).block().result().is(answer)
     }
 }

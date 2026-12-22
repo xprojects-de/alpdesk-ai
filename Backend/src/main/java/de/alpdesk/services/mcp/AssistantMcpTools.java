@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -87,7 +88,7 @@ public class AssistantMcpTools {
     SyncToolSpecification askAssistant() {
         McpSchema.Tool tool = McpSchema.Tool.builder()
                 .name(ASK_ASSISTANT)
-                .description(askDescription(UNBRANDED))
+                .description(askDescription(UNBRANDED, true))
                 .inputSchema(json, ASK_SCHEMA)
                 .annotations(READ_ONLY)
                 .build();
@@ -214,15 +215,31 @@ public class AssistantMcpTools {
      * What the tenant's client is told about the server when it connects - clients such as Claude Code give it to their
      * model: the assistant goes by the tenant's brand, and the brand is what the people ask for ("Frag Muster AI ...").
      */
-    static String instructions(String brand) {
+    static String instructions(String brand, Set<String> tools) {
+        boolean searches = tools.contains(KnowledgeMcpTools.SEARCH_KNOWLEDGE);
+        boolean lists = tools.contains(KnowledgeMcpTools.LIST_DOCUMENTS);
+        boolean asks = tools.contains(ASK_ASSISTANT);
+        if (!searches && !lists && !asks) {
+            return "";
+        }
+        List<String> ways = new ArrayList<>();
+        if (searches) {
+            ways.add("for facts search the documents with " + KnowledgeMcpTools.SEARCH_KNOWLEDGE + ", read on with "
+                    + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself, naming the documents"
+                    + (lists ? " (" + KnowledgeMcpTools.LIST_DOCUMENTS + " shows which documents there are)" : ""));
+        } else if (lists) {
+            ways.add("see which documents there are with " + KnowledgeMcpTools.LIST_DOCUMENTS + ", read one with "
+                    + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself, naming the documents");
+        }
+        if (asks) {
+            ways.add("ask " + brand + " with " + ASK_ASSISTANT + (searches || lists
+                    ? " for a template, files to check against the company's rules, or an answer that needs the "
+                    + "company's connected software" : ""));
+        }
         return brand + " is the AI assistant of the company: it knows the company's own documents, rules and ways of "
                 + "working. When the user names " + brand + " - or a part of the name - or asks about the company's own "
-                + "knowledge, use this server instead of answering from general knowledge: for facts search the "
-                + "documents with " + KnowledgeMcpTools.SEARCH_KNOWLEDGE + ", read on with "
-                + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself, naming the documents ("
-                + KnowledgeMcpTools.LIST_DOCUMENTS + " shows which documents there are); ask " + brand + " with "
-                + ASK_ASSISTANT + " for a template, files to check against the company's rules, or an answer that needs "
-                + "the company's connected software.";
+                + "knowledge, use this server instead of answering from general knowledge: " + String.join("; ", ways)
+                + ".";
     }
 
     /**
@@ -239,21 +256,24 @@ public class AssistantMcpTools {
      * The tools as the tenant's client sees them: their descriptions name the assistant by the tenant's brand, and
      * those of search_knowledge and ask_assistant end with the key's description (ask_assistant also with what the
      * assistant offers beyond the documents) - a client's model reads the tool
-     * descriptions with every question, Claude Code's tool search only those and the instructions.
+     * descriptions with every question, Claude Code's tool search only those and the instructions. A description
+     * names another tool only where the key is offered it: these tools are the ones it is offered.
      */
     static List<McpSchema.Tool> branded(List<McpSchema.Tool> tools, String brand, @Nullable String keyDescription,
                                         @Nullable String offer) {
         String knows = keyDescription == null ? "" : " It knows: " + keyDescription;
         String offers = offer == null ? "" : " " + offer;
         String assistant = brand + " (" + UNBRANDED + ")";
+        boolean searches = tools.stream().anyMatch(tool -> tool.name().equals(KnowledgeMcpTools.SEARCH_KNOWLEDGE));
+        boolean lists = tools.stream().anyMatch(tool -> tool.name().equals(KnowledgeMcpTools.LIST_DOCUMENTS));
         List<McpSchema.Tool> branded = new ArrayList<>();
         for (McpSchema.Tool tool : tools) {
             String description = switch (tool.name()) {
-                case ASK_ASSISTANT -> askDescription(assistant) + knows + offers;
+                case ASK_ASSISTANT -> askDescription(assistant, searches) + knows + offers;
                 case LIST_TEMPLATES -> listDescription(assistant);
                 case KnowledgeMcpTools.SEARCH_KNOWLEDGE -> KnowledgeMcpTools.searchDescription(brand) + knows;
-                case KnowledgeMcpTools.READ_DOCUMENT -> KnowledgeMcpTools.readDescription(brand);
-                case KnowledgeMcpTools.LIST_DOCUMENTS -> KnowledgeMcpTools.listDescription(brand);
+                case KnowledgeMcpTools.READ_DOCUMENT -> KnowledgeMcpTools.readDescription(brand, searches, lists);
+                case KnowledgeMcpTools.LIST_DOCUMENTS -> KnowledgeMcpTools.listDescription(brand, searches);
                 default -> tool.description();
             };
             branded.add(new McpSchema.Tool(tool.name(), tool.title(), description, tool.inputSchema(),
@@ -262,11 +282,16 @@ public class AssistantMcpTools {
         return branded;
     }
 
-    private static String askDescription(String assistant) {
+    /** searches: the key is offered search_knowledge too - then facts are the client's own to look up. */
+    private static String askDescription(String assistant, boolean searches) {
+        String when = searches
+                ? "For facts from the documents prefer " + KnowledgeMcpTools.SEARCH_KNOWLEDGE + " and "
+                + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself; ask here for a template's answer, files to "
+                + "check or what needs the company's connected software."
+                : "Ask here for facts from the company's documents, a template's answer, files to check or what needs "
+                + "the company's connected software.";
         return "Asks " + assistant + " a question. It searches the company's documents and answers with the documents "
-                + "it used as sources. For facts from the documents prefer " + KnowledgeMcpTools.SEARCH_KNOWLEDGE
-                + " and " + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself; ask here for a template's answer, "
-                + "files to check or what needs the company's connected software. Each call stands alone - it does not "
+                + "it used as sources. " + when + " Each call stands alone - it does not "
                 + "remember earlier calls: give the full context in the question. Text files the question is about (e.g. "
                 + "source code to check) go in files, not in the question. Can take up to a minute.";
     }

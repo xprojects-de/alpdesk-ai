@@ -339,10 +339,12 @@ class TaskStartSpec extends Specification {
         (tool(management.plainKey as String, "list_tasks", [:]).content[0].text as String).contains("Rechnungsprüfung")
         !tool(management.plainKey as String, "task_run", [task: "Rechnungsprüfung", run: runId]).isError
 
-        and: "another key of the tenant neither lists, starts nor reads it"
-        tool(workshop, "list_tasks", [:]).content[0].text == "No task is opened to you."
-        tool(workshop, "run_task", [task: "Rechnungsprüfung"]).isError
-        tool(workshop, "task_run", [task: "Rechnungsprüfung", run: runId]).isError
+        and: "another key of the tenant neither lists, starts nor reads it - without a task it is not offered the task tools"
+        ["list_tasks", "run_task", "task_run"].every { name ->
+            def refused = tool(workshop, name, [task: "Rechnungsprüfung", run: runId])
+            refused.isError && refused.content[0].text ==
+                    "Unknown tool: " + name + " - it is not offered to this key (any more); list the tools again"
+        }
         !(tool(strangerKey, "list_tasks", [:]).content[0].text as String).contains("Rechnungsprüfung")
 
         and: "another tenant's task is refused, a change replaces the tasks, a rename keeps them"

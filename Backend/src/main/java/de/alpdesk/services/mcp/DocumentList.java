@@ -74,7 +74,8 @@ public class DocumentList {
     private record Line(Group group, ListedDocument document) {
     }
 
-    Answer list(Tenant tenant, KnowledgeScope scope, Request request) {
+    /** searches: the key is offered search_knowledge too - the closing line names it only then. */
+    Answer list(Tenant tenant, KnowledgeScope scope, Request request, boolean searches) {
         List<Group> groups = groups(tenant.id(), scope);
         if (request.area() != null && !request.area().isBlank()) {
             Group chosen = chosen(groups, request.area().strip());
@@ -101,7 +102,7 @@ public class DocumentList {
             return new Answer("There " + (pages == 1 ? "is only 1 page" : "are only " + pages + " pages") + " - call "
                     + "again with page 1" + (pages == 1 ? "." : " to " + pages + "."), false, false);
         }
-        return new Answer(render(dataSource, groups, overviews, lines, narrowed, request.page(), pages), false,
+        return new Answer(render(dataSource, groups, overviews, lines, narrowed, request.page(), pages, searches), false,
                 !words.isEmpty() && lines.isEmpty());
     }
 
@@ -173,7 +174,7 @@ public class DocumentList {
     }
 
     private String render(DataSource dataSource, List<Group> groups, List<Group> overviews, List<Line> lines,
-                          boolean narrowed, int page, int pages) {
+                          boolean narrowed, int page, int pages, boolean searches) {
         List<Line> ofPage = lines.subList((page - 1) * PAGE, Math.min(lines.size(), page * PAGE));
         Map<Long, Integer> lengths = lengths(dataSource, groups, ofPage);
         List<Line> shown = ofPage.stream().filter(line -> lengths.containsKey(line.document().id())).toList();
@@ -202,8 +203,9 @@ public class DocumentList {
         }
         return text.append("Read a document by its id with ").append(KnowledgeMcpTools.READ_DOCUMENT)
                 .append(" - whole up to ").append(number(ReadDocumentTool.WHOLE_DOCUMENT))
-                .append(" characters, a longer one in parts; ").append(KnowledgeMcpTools.SEARCH_KNOWLEDGE)
-                .append(" finds the passages that answer a question.").toString();
+                .append(" characters, a longer one in parts")
+                .append(searches ? "; " + KnowledgeMcpTools.SEARCH_KNOWLEDGE + " finds the passages that answer a question." : ".")
+                .toString();
     }
 
     private static long count(List<Line> lines, Group group) {

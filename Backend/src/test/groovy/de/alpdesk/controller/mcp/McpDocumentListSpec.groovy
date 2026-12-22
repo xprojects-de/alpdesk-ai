@@ -321,7 +321,7 @@ Area "Werkstatt" (1 document):
         given:
         def tenant = api.tenant()
         api.admin("PUT", "/admin/tenants/${tenant.id}/branding", [name: "Musterfirma Wissen"])
-        def key = (api.call(api.tenantAdminToken(tenant.id), "POST", "/tenant/admin/mcp-keys", [name: "Claude"]) as Map).plainKey as String
+        def key = (api.call(api.tenantAdminToken(tenant.id), "POST", "/tenant/admin/mcp-keys", [listsDocuments: true, name: "Claude"]) as Map).plainKey as String
 
         when:
         def tools = rpc(key, "tools/list").result.tools as List<Map>
@@ -355,7 +355,7 @@ Area "Werkstatt" (1 document):
     }
 
     private String mcpKey(Map setup, List<Long> areaIds) {
-        (api.call(setup.admin, "POST", "/tenant/admin/mcp-keys", [name: "Claude " + UUID.randomUUID(), areaIds: areaIds]) as Map).plainKey
+        (api.call(setup.admin, "POST", "/tenant/admin/mcp-keys", [listsDocuments: true, name: "Claude " + UUID.randomUUID(), areaIds: areaIds]) as Map).plainKey
     }
 
     private DataSource dataSource(Map setup) {

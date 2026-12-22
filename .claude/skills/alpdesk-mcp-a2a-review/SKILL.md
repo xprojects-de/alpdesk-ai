@@ -117,7 +117,12 @@ official Python SDK) and `devtools/mcp-test-server/` are read, not run.
    tenant and another tenant get none of it; an inactive tenant's key 401, an API key or a user's login at `/mcp` and
    `/a2a` 403, an MCP key anywhere else refused. **The doors**: a key without `a2a` is unknown at `/a2a`, one without
    `mcp` at `/mcp` - also below a context path; at least one door always (`mcpKey.noDoor`); existing keys open `/mcp`
-   only. What a key may do is the same at both doors; at `/mcp` only the proxy and the templates as prompts.
+   only. **The tools of a key** (2.1.0, mcp.md "The tools of a key", `McpKeyService.toolsOf`): three switches per key -
+   `asksAssistant` (ask_assistant, list_templates, the templates as prompts), `searchesKnowledge` (search_knowledge),
+   `listsDocuments` (list_documents, off unless chosen - also for keys from before), read_document with either of the
+   two, the task tools only while a task is assigned; a tool not offered is left out of `tools/list`, its call the
+   tool error "Unknown tool" (never a JSON-RPC error), a template's prompt "Unknown prompt", `initialize` names only
+   what is offered; list, call, prompts and instructions read the same set; `/a2a` is untouched by the switches. What a key may do is the same at both doors; at `/mcp` only the proxy and the templates as prompts.
 2. **Does a change of the key count at once?** Renewed: the old secret stops with the next request; deleted: the same;
    areas, software, tasks, web search or doors changed: the next `tools/list`, the next extended card and every call
    after it follow - nothing cached past the request that could serve the old rights.

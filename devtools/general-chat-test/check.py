@@ -574,6 +574,15 @@ if machines:
     found, _ = stack.tool(mcp_key, "search_knowledge", {"query": "Kennwort der Personalplanung der Instandhaltung"})
     check("the area the key does not release is never found", "INTERN-7731" not in found and RESTRICTED_FILE not in found,
           found[:400])
+    # A key lists the documents only with its switch (off unless chosen): off it is an unknown tool, then on for the rest.
+    wartung = topic_of["Wartung"]
+    key_path = f"/admin/tenants/{wartung['tenantId']}/mcp-keys/{wartung['mcpKeyId']}"
+    admin.app("PUT", key_path, {"listsDocuments": False})
+    offered = {tool["name"] for tool in (stack.mcp(mcp_key, "tools/list")[1].get("result") or {}).get("tools", [])}
+    listed, error = stack.tool(mcp_key, "list_documents", {})
+    check("list_documents is not offered while the key's switch is off - its call an unknown tool",
+          "list_documents" not in offered and error and "Unknown tool" in listed, (sorted(offered), listed[:200]))
+    admin.app("PUT", key_path, {"listsDocuments": True})
     listed, error = stack.tool(mcp_key, "list_documents", {"filter": "p200"})
     check("list_documents lists the maintenance plan under the id the search gave",
           not error and '"wartungsplan-presse-p200.md"' in listed and f"(document {match.group(1)}, " in listed,

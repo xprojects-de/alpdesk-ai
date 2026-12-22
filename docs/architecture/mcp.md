@@ -167,6 +167,38 @@ API: Claude Code brings its own model and takes extra knowledge through MCP tool
 - Tests: `controller/mcp/McpSpec` (keys, rights, protocol, the flat schemas, tools, files, the brand); the smoke test
   initializes and asks through the AOT jar.
 
+### The tools of a key
+
+Which of our own tools a key's MCP client is offered is switched per key (decided 22 December 2026) - three switches in
+the key's dialog, columns of `tenant_mcp_key`, read at every request (`McpKeyService.toolsOf`):
+
+| Switch | Tools | A new key | A key from before 2.1.0 |
+|---|---|---|---|
+| `asksAssistant` | `ask_assistant`, `list_templates`, the tenant's templates as prompts | on | on |
+| `searchesKnowledge` | `search_knowledge` | on | on |
+| `listsDocuments` | `list_documents` | off | off |
+
+- `read_document` goes with either way to a document's id: offered while the key searches or lists.
+- **The task tools** (`list_tasks`, `run_task`, `task_run`) have no switch: they are offered while a task is assigned
+  to the key, and not otherwise (before, every key listed them and `list_tasks` answered "No task is opened to you").
+- **Why**: a tenant without documents of its own - everything comes from its connected software - offered a client
+  three tools that find nothing; and whether a client's model should see the list of documents is the tenant admin's
+  call (`list_documents` is new, a model may list where it should search - off until switched on).
+- A tool the key is not offered is **unknown to it**, like a passed-through name it does not have: left out of
+  `tools/list`, its call a tool error "Unknown tool: ... list the tools again" (`BrandedMcpServer.notOffered` - never a
+  JSON-RPC error, the session goes on), a template's prompt the text "Unknown prompt: ...". A change counts with the
+  next request.
+- **The instructions** in `initialize` name only what the key is offered (`AssistantMcpTools.instructions`); a key
+  offered none of our tools gets none of our instructions - its description and its software's instructions remain.
+  What the assistant offers beyond the documents is said only to a key that may ask it.
+- **A text names another tool only where the key is offered it**: the tools' descriptions and the list's closing
+  line are built from what the key is offered (`AssistantMcpTools.branded`, `DocumentList`) - without
+  `search_knowledge`, `ask_assistant` is the one to ask for facts from the documents, `read_document` reads what
+  `list_documents` lists, and nothing sends a model to a tool it does not have.
+- A key may have every switch off: with software passed through it is a gate to that software alone.
+- **Only `/mcp`**: the door `/a2a` is the assistant itself and has its own switch (`a2a`); the switches change nothing
+  there, and nothing of what a key reaches (areas, software, tasks, web search).
+
 ### The brand
 
 Decided 10 October 2026 (roadmap point 22): the server goes by the tenant's brand - the name of the look shown for the

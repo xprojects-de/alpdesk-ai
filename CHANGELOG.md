@@ -14,6 +14,11 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   Cowork, Copilot) which documents its key finds - the company knowledge and each of the key's areas apart, one line
   per document with path, id, length and last change; `filter` (words of the path), `area`, `folder` and pages of
   200 narrow it down, and a large knowledge shows its folders first. No model is called.
+- **The MCP server's tools are switched per MCP key**: the key's dialog has three switches - MCP clients may ask the
+  assistant (`ask_assistant`, `list_templates`, the templates as prompts), search the knowledge (`search_knowledge`),
+  list the documents (`list_documents`); `read_document` goes with searching or listing. Asking and searching are on
+  for every key, **listing is off until you switch it on** - also for the keys you have. A tenant whose knowledge is
+  all in its connected software can turn our tools off and offer the software alone.
 - **Old Word, Excel and PowerPoint files** (`.doc`, `.xls`, `.ppt`) are read like the other documents - uploaded, in a
   ZIP archive, pushed through `/api/v1/documents`, from a knowledge source's folder, and as files in the chat.
   Recognised by their content; macros in them are never run. A file made to unpack into more than 500 MB is refused.
@@ -43,6 +48,8 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Changed
 
+- **The MCP server's task tools only with a task**: `list_tasks`, `run_task` and `task_run` are offered to an MCP key
+  only while a scheduled task is assigned to it. Before, every key listed them.
 - **An MCP client that searches by itself is pointed to the connected software**: for an MCP key with software
   passed through to MCP clients, a `search_knowledge` that finds no passage now ends with a sentence naming that
   software, and so does a `list_documents` filter that matches no document. A small model used to stop at "nothing

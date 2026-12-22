@@ -9,6 +9,7 @@ describe("key-form.util", () => {
         keepsHistory: true,
         description: true,
         doors: false,
+        tools: false,
         changing: false,
     };
     const value = {
@@ -22,6 +23,9 @@ describe("key-form.util", () => {
         description: "  Wartung und Montage ",
         mcp: true,
         a2a: false,
+        asksAssistant: true,
+        searchesKnowledge: true,
+        listsDocuments: false,
     };
 
     it("sends every choice the dialog shows, the name trimmed", () => {
@@ -49,6 +53,7 @@ describe("key-form.util", () => {
             keepsHistory: false,
             description: false,
             doors: false,
+            tools: false,
             changing: true,
         };
         expect(keyRequest(value, mcp)).toEqual({name: "ERP Produktion", areaIds: [2]});
@@ -91,6 +96,17 @@ describe("key-form.util", () => {
         expect(noDoor({mcp: false, a2a: false}, mcpKey)).toBe(true);
         expect(noDoor({mcp: false, a2a: true}, mcpKey)).toBe(false);
         expect(noDoor({mcp: false, a2a: false}, all)).toBe(false);
+    });
+
+    it("sends an MCP key's own tools as switched - an API key sends none", () => {
+        const mcpKey = {...all, keepsHistory: false, tools: true};
+        const switched = {...value, asksAssistant: false, listsDocuments: true};
+        expect(keyRequest(switched, mcpKey)).toMatchObject({
+            asksAssistant: false,
+            searchesKnowledge: true,
+            listsDocuments: true,
+        });
+        expect(keyRequest(switched, all)).not.toHaveProperty("listsDocuments");
     });
 
     it("sends the software an MCP key may change in - only of its software and going directly to MCP clients", () => {

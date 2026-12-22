@@ -190,7 +190,9 @@ MCP, size limits), `Backend/podman/**` (Caddyfile, compose files, `.env.example`
      `TenantApiKeySpec`; nothing of `/admin`, `/tenant/admin`, `/tenant/ai`); `/api/v1/tasks` lists and starts only the tasks a
      tenant admin assigned to the key (404 for any other; `apiKey.taskUnknown` for another tenant's task put on a key),
      `run_task` / `task_run` only the tasks assigned to the MCP key (another key of the tenant none; `mcpKey.unknownTask`
-     for another tenant's task put on a key), and both give back the findings and the answers
+     for another tenant's task put on a key; **the tools of a key** - mcp.md "The tools of a key": a tool switched off
+     for the key, or a task tool without a task, is neither listed nor callable, `BrandedMcpServer.notOffered` checked
+     before the SDK runs it), and both give back the findings and the answers
      handed on - never the lines read (tasks.md "Starting without a person"). **The A2A door** (a2a.md "The doors of a
      key", "The server"): a key opens `/a2a` only with its `a2a` switch and `/mcp` only with `mcp` (401 elsewhere, also
      below a context path; at least one door, `mcpKey.noDoor`; existing keys MCP only); at `/a2a` the key reaches

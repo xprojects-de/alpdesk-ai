@@ -264,6 +264,7 @@ so the gap is seen.
 | MCP-09 | Tool `read_document(document, offset?)` by id | both | `check.py` |
 | MCP-18 | Tool `list_documents(filter?, area?, folder?, page?)`: what the key finds, each area apart, path, id, characters, date; a large group by folder, pages of 200; no chat model | both | `check.py` |
 | MCP-19 | `search_knowledge` and a `list_documents` filter without a match name the key's software passed through to look on in - a key without it reads the texts as before | both | **specs only** - no step yet |
+| MCP-20 | Tools per MCP key: the switches "ask the assistant", "search the knowledge", "list the documents" (off unless chosen) in the key's dialog; a tool switched off is not listed and its call an unknown tool; the task tools only with a task assigned | both | `check.py` (the list switch), walk B12 (the dialog) |
 | MCP-10 | Tools `list_tasks` (with each task's description), `run_task` (waits up to 60 s), `task_run` for the tasks assigned to the key | both | `scenarios.py` |
 | MCP-11 | Templates as MCP prompts (`prompts/list`, `prompts/get` with optional `question`; slash commands in the client) | both | `check.py` |
 | MCP-12 | Pass-through: reading tools of the key's software listed as `<connection>__<tool>` (max 32 chars) and called by the client; the result as the software sent it (long text, images, files with their type, web links as links, own resource links embedded); every failure a tool error | both | walk B12; `check.py` |

@@ -786,7 +786,7 @@ class McpProxySpec extends Specification {
     def "a search without a passage names the key's software to look on in - one with passages and a key without software do not"() {
         given: "a key with a passed-through software, and one of the tenant without"
         def setup = searchable(tenantWithSoftware(true))
-        def plainKey = (api.call(setup.admin, "POST", "/tenant/admin/mcp-keys", [name: "Bank"]) as Map).plainKey as String
+        def plainKey = (api.call(setup.admin, "POST", "/tenant/admin/mcp-keys", [name: "Bank", listsDocuments: true]) as Map).plainKey as String
         def hint = "What the documents do not hold may be in the company's connected software: Buchhaltung - call " +
                 "their tools, whose descriptions start with [<software>]."
 
@@ -862,7 +862,8 @@ class McpProxySpec extends Specification {
         if (passesThrough) {
             api.call(admin, "PUT", "/tenant/admin/mcp-connections/${connection.id}/pass-through", [passesThrough: true])
         }
-        def created = api.call(admin, "POST", "/tenant/admin/mcp-keys", [name: "Claude", connectionIds: [connection.id]]) as Map
+        def created = api.call(admin, "POST", "/tenant/admin/mcp-keys",
+                [name: "Claude", connectionIds: [connection.id], listsDocuments: true]) as Map
         [tenant: tenant, admin: admin, connection: connection, key: created.plainKey as String, keyId: created.key.id,
          embedding: embedding]
     }

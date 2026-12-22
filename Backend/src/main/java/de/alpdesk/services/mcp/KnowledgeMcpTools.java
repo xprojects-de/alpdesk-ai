@@ -59,8 +59,8 @@ public class KnowledgeMcpTools {
             {
               "type": "object",
               "properties": {
-                "document": {"type": "integer", "description": "The document's id as search_knowledge gave it"},
-                "offset": {"type": "integer", "description": "Optional - the character to start at, as search_knowledge or an earlier result of this tool names it"}
+                "document": {"type": "integer", "description": "The document's id, as a search result or the list of documents names it"},
+                "offset": {"type": "integer", "description": "Optional - the character to start at, as a search result or an earlier result of this tool names it"}
               },
               "required": ["document"]
             }""";
@@ -116,7 +116,7 @@ public class KnowledgeMcpTools {
     SyncToolSpecification readDocument() {
         McpSchema.Tool tool = McpSchema.Tool.builder()
                 .name(READ_DOCUMENT)
-                .description(readDescription(UNBRANDED))
+                .description(readDescription(UNBRANDED, true, true))
                 .inputSchema(json, READ_SCHEMA)
                 .annotations(READ_ONLY)
                 .build();
@@ -128,7 +128,7 @@ public class KnowledgeMcpTools {
     SyncToolSpecification listDocuments() {
         McpSchema.Tool tool = McpSchema.Tool.builder()
                 .name(LIST_DOCUMENTS)
-                .description(listDescription(UNBRANDED))
+                .description(listDescription(UNBRANDED, true))
                 .inputSchema(json, LIST_SCHEMA)
                 .annotations(READ_ONLY)
                 .build();
@@ -201,7 +201,7 @@ public class KnowledgeMcpTools {
     private McpSchema.CallToolResult read(McpTransportContext context, McpSchema.CallToolRequest request) {
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
         if (!(arguments.get("document") instanceof Number document)) {
-            return text("The document's id is required - as search_knowledge gave it.", true);
+            return text("The document's id is required.", true);
         }
         Integer offset = arguments.get("offset") instanceof Number number ? number.intValue() : null;
         if (offset != null && offset < 0) {
@@ -239,9 +239,10 @@ public class KnowledgeMcpTools {
         }
         Tenant tenant = tenant(AssistantMcpTools.tenantId(context));
         Long keyId = AssistantMcpTools.mcpKeyId(context);
+        boolean searches = keys.toolsOf(keyId).contains(SEARCH_KNOWLEDGE);
         DocumentList.Answer answer = documentList.list(tenant, areas.scopeOfMcpKey(keyId), new DocumentList.Request(
                 string(arguments.get("filter")), string(arguments.get("area")), string(arguments.get("folder")),
-                (int) Math.min(number.longValue(), Integer.MAX_VALUE)));
+                (int) Math.min(number.longValue(), Integer.MAX_VALUE)), searches);
         String softwareHint = answer.noMatch() ? keys.softwareHintOf(keyId).orElse("") : "";
         return text(softwareHint.isEmpty() ? answer.text() : answer.text() + "\n\n" + softwareHint, answer.error());
     }
@@ -274,18 +275,25 @@ public class KnowledgeMcpTools {
                 + "search again in other words.";
     }
 
-    static String readDescription(String company) {
+    /** For a key that only lists (no search_knowledge): the documents the list names, nothing about passages. */
+    static String readDescription(String company, boolean searches, boolean lists) {
+        if (!searches) {
+            return "Reads a document of " + company + " that " + LIST_DOCUMENTS + " lists, by its id: a short document "
+                    + "whole, a long one in parts of about a page and a half - from the offset an earlier part names.";
+        }
         return "Reads on in a document of " + company + " that " + SEARCH_KNOWLEDGE + " found, by its id: a short "
                 + "document whole, a long one in parts of about a page and a half - from the offset " + SEARCH_KNOWLEDGE
                 + " or an earlier part names. Use it when a passage is cut off or the answer needs what comes before or "
-                + "after it: the rest of a list or of the steps, the example to a rule.";
+                + "after it: the rest of a list or of the steps, the example to a rule."
+                + (lists ? " It also reads a document " + LIST_DOCUMENTS + " lists." : "");
     }
 
-    static String listDescription(String company) {
+    static String listDescription(String company, boolean searches) {
         return "Lists the documents of " + company + " - the company knowledge and each knowledge area this access "
                 + "reaches, one line per document: its path, id, length in characters and last change. Use it to "
                 + "see which documents there are, or to find one by its name or folder; read one by its id with "
-                + READ_DOCUMENT + ". For facts inside the documents use " + SEARCH_KNOWLEDGE + ". A large knowledge "
+                + READ_DOCUMENT + "." + (searches ? " For facts inside the documents use " + SEARCH_KNOWLEDGE + "." : "")
+                + " A large knowledge "
                 + "shows its folders first: list one with folder, or narrow down with filter.";
     }
 

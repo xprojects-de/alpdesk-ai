@@ -161,7 +161,8 @@ def base():
         area = call(admin, "POST", f"/admin/tenants/{tenant['id']}/knowledge-areas", {"name": RESTRICTED["area"]}) \
             if topic["folder"] == RESTRICTED["folder"] else None
         key = call(admin, "POST", f"/admin/tenants/{tenant['id']}/mcp-keys",
-                   {"name": "Allgemeiner Chat", "description": topic["description"], "a2a": topic["way"] == "a2a"})
+                   {"name": "Allgemeiner Chat", "description": topic["description"], "a2a": topic["way"] == "a2a",
+                    "listsDocuments": True})
         group = call(admin, "POST", f"/admin/tenants/{tenant['id']}/groups",
                      {"name": "Mitarbeitende", "wamGroup": topic["wam"] if stack.WAM else None})
         kept = {name: value for name, value in topic.items() if name != "full"}

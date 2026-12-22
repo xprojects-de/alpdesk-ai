@@ -40,6 +40,9 @@ export interface KeyDialogData {
               description?: string | null;
               mcp?: boolean;
               a2a?: boolean;
+              asksAssistant?: boolean;
+              searchesKnowledge?: boolean;
+              listsDocuments?: boolean;
           })
         | null;
     choices: KeyChoices;
@@ -175,6 +178,27 @@ export interface KeyDialogData {
                     </div>
                 }
 
+                @if (data.choices.tools) {
+                    <div class="toggle">
+                        <mat-slide-toggle formControlName="asksAssistant">{{
+                            "keyDialog.toolAsks" | transloco
+                        }}</mat-slide-toggle>
+                        <div class="toggle-hint">{{ "keyDialog.toolAsksHint" | transloco }}</div>
+                    </div>
+                    <div class="toggle">
+                        <mat-slide-toggle formControlName="searchesKnowledge">{{
+                            "keyDialog.toolSearches" | transloco
+                        }}</mat-slide-toggle>
+                        <div class="toggle-hint">{{ "keyDialog.toolSearchesHint" | transloco }}</div>
+                    </div>
+                    <div class="toggle">
+                        <mat-slide-toggle formControlName="listsDocuments">{{
+                            "keyDialog.toolLists" | transloco
+                        }}</mat-slide-toggle>
+                        <div class="toggle-hint">{{ "keyDialog.toolListsHint" | transloco }}</div>
+                    </div>
+                }
+
                 @if (data.choices.keepsHistory) {
                     <div class="toggle">
                         <mat-slide-toggle formControlName="keepsHistory">{{
@@ -240,6 +264,10 @@ export class KeyDialogComponent {
         // A new MCP key opens /mcp, as the backend's default.
         mcp: [this.data.key?.mcp ?? true],
         a2a: [this.data.key?.a2a ?? false],
+        // A new MCP key asks and searches and does not list, as the backend's default.
+        asksAssistant: [this.data.key?.asksAssistant ?? true],
+        searchesKnowledge: [this.data.key?.searchesKnowledge ?? true],
+        listsDocuments: [this.data.key?.listsDocuments ?? false],
     });
     private readonly values = toSignal(this.form.valueChanges, {initialValue: this.form.getRawValue()});
     readonly missingDoor = computed(() =>

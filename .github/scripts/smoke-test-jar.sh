@@ -299,7 +299,7 @@ curl -sS -o /dev/null -X PUT -H "Authorization: Bearer $token" -H "Content-Type:
 curl -sS -o /dev/null -X PUT -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
   -d '{"name":"Smoke Brand"}' "http://127.0.0.1:$PORT/admin/tenants/$tenant_id/branding" || true
 mcp_created=$(curl -sS -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-  -d '{"name":"Smoke"}' "http://127.0.0.1:$PORT/admin/tenants/$tenant_id/mcp-keys") || true
+  -d '{"name":"Smoke","listsDocuments":true}' "http://127.0.0.1:$PORT/admin/tenants/$tenant_id/mcp-keys") || true
 mcp_key=$(sed -E 's/.*"plainKey":"([^"]+)".*/\1/' <<< "$mcp_created")
 [[ "$mcp_key" == mcp_* ]] || fail "creating the MCP key answered: $mcp_created"
 # Step 11: the tenant's assistant as an A2A agent on the official SDK (Gson and protobuf under AOT): the neutral public

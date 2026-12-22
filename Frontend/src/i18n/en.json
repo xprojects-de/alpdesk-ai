@@ -2715,7 +2715,13 @@
     "descriptionTooLong": "At most 500 characters",
     "doorMcp": "MCP (Claude Code, Copilot)",
     "doorA2a": "A2A (other agents)",
-    "noDoor": "The key must open MCP, A2A or both."
+    "noDoor": "The key must open MCP, A2A or both.",
+    "toolAsks": "MCP clients may ask the assistant",
+    "toolAsksHint": "The tools ask_assistant and list_templates and the templates as prompts: the company's model answers, with the software of this key.",
+    "toolSearches": "MCP clients may search the knowledge",
+    "toolSearchesHint": "The tools search_knowledge and read_document: the client's own model searches the documents and reads them.",
+    "toolLists": "MCP clients may list the documents",
+    "toolListsHint": "The tool list_documents: the client sees which documents there are, by path. Off unless you switch it on."
   },
   "keyRights": {
     "column": "Rights",

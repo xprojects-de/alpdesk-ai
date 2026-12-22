@@ -1,6 +1,7 @@
 package de.alpdesk.services.mcp;
 
 import de.alpdesk.dto.mcp.McpKeyCreatedResponse;
+import de.alpdesk.dto.mcp.McpKeyRequest;
 import de.alpdesk.dto.mcp.McpKeyResponse;
 import de.alpdesk.entities.mcp.TenantMcpKey;
 import de.alpdesk.entities.tenant.Tenant;
@@ -76,6 +77,17 @@ public class McpKeyService {
         this.mcpTools = mcpTools;
     }
 
+    /**
+     * The switches of our own tools as a request gives them - null: asking and searching on and listing off for a new
+     * key, unchanged on a change.
+     */
+    public record OwnTools(@Nullable Boolean asksAssistant, @Nullable Boolean searchesKnowledge,
+                           @Nullable Boolean listsDocuments) {
+        public static OwnTools of(McpKeyRequest request) {
+            return new OwnTools(request.asksAssistant(), request.searchesKnowledge(), request.listsDocuments());
+        }
+    }
+
     /** A presented key's caller: its active tenant and the key. */
     public record Caller(Long tenantId, Long mcpKeyId, boolean mcp, boolean a2a) {
     }
@@ -118,7 +130,8 @@ public class McpKeyService {
                                         @Nullable Boolean webSearch,
                                         @Nullable List<Long> areaIds, @Nullable List<Long> connectionIds,
                                         @Nullable List<Long> changingConnectionIds,
-                                        @Nullable List<Long> taskIds, @Nullable Boolean mcp, @Nullable Boolean a2a) {
+                                        @Nullable List<Long> taskIds, @Nullable Boolean mcp, @Nullable Boolean a2a,
+                                        OwnTools tools) {
         requireTenant(tenantId);
         boolean opensMcp = mcp == null || mcp;
         boolean opensA2a = Boolean.TRUE.equals(a2a);
@@ -126,7 +139,9 @@ public class McpKeyService {
         String plainKey = newPlainKey();
         TenantMcpKey saved = keys.save(new TenantMcpKey(null, tenantId, requireName(name),
                 checkedDescription(description), displayPrefix(plainKey),
-                hash(plainKey), Boolean.TRUE.equals(webSearch), opensMcp, opensA2a, Instant.now(), null));
+                hash(plainKey), Boolean.TRUE.equals(webSearch), opensMcp, opensA2a,
+                !Boolean.FALSE.equals(tools.asksAssistant()), !Boolean.FALSE.equals(tools.searchesKnowledge()),
+                Boolean.TRUE.equals(tools.listsDocuments()), Instant.now(), null));
         areas.assignMcpKey(tenantId, saved.id(), areaIds);
         assignConnections(tenantId, saved.id(), connectionIds, changingConnectionIds);
         tasks.assignMcpKey(tenantId, saved.id(), taskIds);
@@ -143,7 +158,7 @@ public class McpKeyService {
                                            @Nullable String description, @Nullable Boolean webSearch, @Nullable List<Long> areaIds,
                                            @Nullable List<Long> connectionIds, @Nullable List<Long> changingConnectionIds,
                                            @Nullable List<Long> taskIds,
-                                           @Nullable Boolean mcp, @Nullable Boolean a2a) {
+                                           @Nullable Boolean mcp, @Nullable Boolean a2a, OwnTools tools) {
         String newName = name == null ? null : requireName(name);
         String newDescription = description == null ? null : checkedDescription(description);
         // Locked: two saves of the key's areas at the same time would otherwise merge them.
@@ -160,6 +175,9 @@ public class McpKeyService {
         tasks.assignMcpKey(tenantId, key.id(), taskIds);
         TenantMcpKey updated = keys.update(new TenantMcpKey(key.id(), key.tenantId(), newName == null ? key.name() : newName,
                 description == null ? key.description() : newDescription, key.keyPrefix(), key.keyHash(), webSearch == null ? key.webSearch() : webSearch, opensMcp, opensA2a,
+                tools.asksAssistant() == null ? key.asksAssistant() : tools.asksAssistant(),
+                tools.searchesKnowledge() == null ? key.searchesKnowledge() : tools.searchesKnowledge(),
+                tools.listsDocuments() == null ? key.listsDocuments() : tools.listsDocuments(),
                 key.createdAt(), key.lastUsedAt()));
         return Optional.of(response(updated));
     }
@@ -178,8 +196,39 @@ public class McpKeyService {
         String plainKey = newPlainKey();
         TenantMcpKey renewed = keys.update(new TenantMcpKey(key.id(), key.tenantId(), key.name(), key.description(),
                 displayPrefix(plainKey),
-                hash(plainKey), key.webSearch(), key.mcp(), key.a2a(), key.createdAt(), null));
+                hash(plainKey), key.webSearch(), key.mcp(), key.a2a(), key.asksAssistant(), key.searchesKnowledge(),
+                key.listsDocuments(), key.createdAt(), null));
         return Optional.of(new McpKeyCreatedResponse(response(renewed), plainKey));
+    }
+
+    /**
+     * Our own tools the key is offered at /mcp, by name (docs/architecture/mcp.md "The tools of a key"): what its
+     * three switches release, read_document with either way to a document's id, the task tools only while a task is
+     * assigned to it. None for an unknown key. A2A is another door and has its own switch.
+     */
+    public Set<String> toolsOf(Long mcpKeyId) {
+        Optional<TenantMcpKey> found = keys.findById(mcpKeyId);
+        if (found.isEmpty()) {
+            return Set.of();
+        }
+        TenantMcpKey key = found.get();
+        Set<String> tools = new HashSet<>();
+        if (key.asksAssistant()) {
+            tools.addAll(List.of(AssistantMcpTools.ASK_ASSISTANT, AssistantMcpTools.LIST_TEMPLATES));
+        }
+        if (key.searchesKnowledge()) {
+            tools.add(KnowledgeMcpTools.SEARCH_KNOWLEDGE);
+        }
+        if (key.listsDocuments()) {
+            tools.add(KnowledgeMcpTools.LIST_DOCUMENTS);
+        }
+        if (key.searchesKnowledge() || key.listsDocuments()) {
+            tools.add(KnowledgeMcpTools.READ_DOCUMENT);
+        }
+        if (!tasks.taskIdsOfMcpKey(mcpKeyId).isEmpty()) {
+            tools.addAll(List.of(TaskMcpTools.LIST_TASKS, TaskMcpTools.RUN_TASK, TaskMcpTools.TASK_RUN));
+        }
+        return tools;
     }
 
     /** What the key releases, in the tenant admin's words; empty: none (or an unknown key). */

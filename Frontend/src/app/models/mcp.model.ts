@@ -19,6 +19,10 @@ export interface McpKey {
     /** The doors it opens: /mcp (Claude Code, Copilot) and /a2a (foreign agents, docs/architecture/a2a.md). */
     mcp: boolean;
     a2a: boolean;
+    /** Our own tools its MCP client is offered: asking the assistant, searching the knowledge, listing the documents. */
+    asksAssistant: boolean;
+    searchesKnowledge: boolean;
+    listsDocuments: boolean;
 }
 
 /** What a new key gets, or what a change sets - left out: unchanged. */

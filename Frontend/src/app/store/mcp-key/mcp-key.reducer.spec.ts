@@ -20,6 +20,9 @@ describe("mcpKeyReducer", () => {
         lastUsedAt: null,
         mcp: true,
         a2a: false,
+        asksAssistant: true,
+        searchesKnowledge: true,
+        listsDocuments: false,
     };
     const development: McpKey = {
         ...standard,
