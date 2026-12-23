@@ -113,6 +113,30 @@ Die **Wartung** beginnt um *7 Uhr* - für alle Geräte.
         "a\tb\r\n1\t2"    | [["a", "b"], ["1", "2"]]
     }
 
+    def "a quote inside a field is a character of it - only one at the field's start quotes it"() {
+        expect:
+        FileRenderer.parseCsv(csv) == rows
+
+        where:
+        csv                                             | rows
+        'Teil;Menge\nRohr 3/4" verzinkt;12\nMutter;5'   | [["Teil", "Menge"], ['Rohr 3/4" verzinkt', "12"], ["Mutter", "5"]]
+        'Teil;Menge\nRohr 3/4";12\nBogen 1/2";7'        | [["Teil", "Menge"], ['Rohr 3/4"', "12"], ['Bogen 1/2"', "7"]]
+        'a; "x;y" ;b'                                   | [["a", "x;y", "b"]]
+    }
+
+    def "a DOCX table's cells are formatted like the text around them - no Markdown signs left"() {
+        when:
+        def markdown = "| Posten | Betrag |\n|---|---|\n| **Summe** | `10 €` netto |\n| Lieferung | Montag<br>Dienstag |\n"
+        def document = new XWPFDocument(new ByteArrayInputStream(renderer.render(OutputFormat.DOCX, markdown).content()))
+        def sum = document.tables[0].rows[1].tableCells[0]
+
+        then:
+        document.tables[0].rows*.tableCells*.text == [["Posten", "Betrag"], ["Summe", "10 € netto"], ["Lieferung", "Montag\nDienstag"]]
+        sum.paragraphs[0].runs[0].bold
+        !document.tables[0].rows[1].tableCells[1].paragraphs[0].runs[0].bold
+        document.tables[0].rows[0].tableCells[0].paragraphs[0].runs[0].bold
+    }
+
     def "text formats are stored as written - CSV with a byte order mark for Excel, HTML as a whole document"() {
         expect:
         new String(renderer.render(OutputFormat.MD, "# Titel").content(), "UTF-8") == "# Titel"

@@ -487,7 +487,7 @@ public class ChatFileService {
         for (int i = 0; i < images.size(); i++) {
             storage.put(storageDir + "image-" + (i + 1) + ".jpg", images.get(i), "image/jpeg");
         }
-        return new PendingFile(name, type, content.length, storageDir, text == null ? null : cutText(text), images.size());
+        return new PendingFile(name, type, content.length, storageDir, text == null ? null : storedText(text), images.size());
     }
 
     /** A returned document or image read like an upload - null for any other file, or one the reader refuses. */
@@ -545,8 +545,13 @@ public class ChatFileService {
         }
     }
 
-    private static String cutText(String text) {
-        return text.length() > MAX_TEXT_CHARACTERS ? text.substring(0, MAX_TEXT_CHARACTERS) : text;
+    /**
+     * A returned file's text as its row keeps it: within the limit, and without the character U+0000 - valid UTF-8
+     * (a log cut off while it was written), but the database stores it in no text. The file itself stays as it came.
+     */
+    private static String storedText(String text) {
+        String cut = text.length() > MAX_TEXT_CHARACTERS ? text.substring(0, MAX_TEXT_CHARACTERS) : text;
+        return cut.replace('\u0000', '\uFFFD');
     }
 
     /**

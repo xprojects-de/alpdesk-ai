@@ -226,7 +226,8 @@ public class McpTools {
         appendTexts(text, result.files());
         appendStructured(text, result.structured());
         // The software's name first: a general chat asks several topics, and a document's id holds only within one.
-        String answer = "[" + connection.name() + "] " + text.toString().strip();
+        // Without U+0000: the database stores it in no text - a decided call's result and the answer are kept there.
+        String answer = "[" + connection.name() + "] " + text.toString().replace('\u0000', '\uFFFD').strip();
         return result.error() ? ToolResult.error(answer) : ToolResult.text(answer);
     }
 

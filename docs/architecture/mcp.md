@@ -851,7 +851,8 @@ call - is not built: when a module needs it.
     reader refuses (no text, unreadable) is a plain download.
   - **Other text**: the model reads a file's text with `read_file` when its type is a text type (JSON, XML, YAML) or
     its name a text or code file's (`.log`, `.yaml`, `.java`, ... - servers name text types very differently), and the
-    content is valid UTF-8. For any other file (an archive) `read_file` says it has no text the model can read - and
+    content is valid UTF-8 (a character U+0000 in it, or in a tool's result, becomes U+FFFD - the database stores
+    it in no text). For any other file (an archive) `read_file` says it has no text the model can read - and
     where the tenant has a sandbox, that the model opens it with `run_shell` or `run_python`: every file of the
     conversation is in the session's `data/`, so "what is in the package?" is answered by unpacking it there (without
     the hint the model stopped at "no text"); without a sandbox, that the file is for the user to download. Reading

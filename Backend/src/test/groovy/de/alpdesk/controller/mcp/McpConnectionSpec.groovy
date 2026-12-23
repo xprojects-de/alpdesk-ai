@@ -1344,6 +1344,7 @@ class McpConnectionSpec extends Specification {
         "YAML by its type"     | "file:///config"       | "application/x-yaml"       | "port: 80".getBytes("UTF-8")          || "port: 80"
         "a log by its name"    | "file:///server.log"   | "application/octet-stream" | "ERROR boot".getBytes("UTF-8")        || "ERROR boot"
         "code by its name"     | "file:///Main.java"    | null                       | "class Main {}".getBytes("UTF-8")     || "class Main {}"
+        "a log with U+0000"    | "file:///server.log"   | "application/octet-stream" | ("ERROR" + (char) 0 + "boot").getBytes("UTF-8") || "ERROR\uFFFDboot"
         "a binary named .log"  | "file:///dump.log"     | "application/octet-stream" | [0xC3, 0x28, 0x00] as byte[]          || null
         "an archive"           | "file:///project.zip"  | "application/zip"          | FakeMcpSoftware.zip()                 || null
     }
@@ -1397,6 +1398,20 @@ class McpConnectionSpec extends Specification {
 
         then:
         (done.answer.files as List<Map>)*.fileName == ["storno-4711.pdf"]
+    }
+
+    def "a result with the character U+0000, which the database stores in no text, is kept with a decided call"() {
+        given:
+        def setup = writeSetup()
+        software.callContent = [[type: "text", text: "Invoice 4711" + (char) 0 + " cancelled"]]
+        def asked = api.ask(setup.token, [modelId: setup.chat.id, message: CANCEL_QUESTION])
+
+        when:
+        def done = api.decide(setup.token, asked.answer.action.id, "run")
+
+        then: "the model went on, and the card shows what the software answered"
+        done.answer.content.contains("Invoice 4711\uFFFD cancelled")
+        (messages(setup.token, asked.conversation.id)[1].action as Map).result == "Invoice 4711\uFFFD cancelled"
     }
 
     private static byte[] pdf(String text) {

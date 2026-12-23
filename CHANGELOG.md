@@ -64,6 +64,13 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 - Parts of an answer from general knowledge were marked with the English "General knowledge:" in answers in other
   languages; the mark is now in the answer's language, its wording may vary a little.
+- A file or an answer of the connected software holding the character U+0000 (a log cut off while it was written)
+  made storing fail: the answer was shown as not stored and the file was lost, and a change you confirmed ran but its
+  card showed no result. The character is now replaced.
+- An Excel file the assistant creates no longer merges rows when a cell holds a quote, such as the inch sign in
+  `3/4"`.
+- In a Word file the assistant creates, a table's cells show bold, italic and code as formatting instead of the
+  Markdown signs, and `<br>` breaks the line.
 - A topic switched off in a conversation stayed off for good once it was the only connected software the user still
   reached - there was no chip left to switch it on again. It now answers again.
 - The transcript of a very long recording could end mid-sentence without saying so, and a model that cannot listen

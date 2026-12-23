@@ -916,11 +916,13 @@ conversation; the client software has the same as the users.
   read only the text they need (one file's, resp. which files have one) - never all texts of the conversation.
 - **The model creates files** with the tool `create_file` (`CreateFileTool`, langchain4j tool specification: file
   name, format, content). Formats (`OutputFormat`): TXT, MD, CSV (with a byte order mark for Excel), HTML, JSON as
-  written; **DOCX** and **PDF** from Markdown (`FileRenderer`: flexmark's tree written with POI, resp. HTML rendered by
+  written; **DOCX** and **PDF** from Markdown (`FileRenderer`: flexmark's tree written with POI - a table's cells
+  formatted like the text around them, a `<br>` a line break -, resp. HTML rendered by
   openhtmltopdf on PDFBox 3 - Helvetica, so characters beyond Latin-1 such as emoji become "#"; nothing is loaded from
   outside the text: an image or style sheet the Markdown references - by a prompt injection an internal address or a
   file on the server - is left out, and openhtmltopdf's own log, which would name it, is off); **XLSX** from CSV
-  (`;`, `,` or tab, quoted fields, numbers as numbers - not with a leading zero, a postcode or an article number stays
+  (`;`, `,` or tab, quoted fields - a quote quotes a field only at its start, inside one it is a character such as
+  the inch sign of `3/4"` -, numbers as numbers - not with a leading zero, a postcode or an article number stays
   text, and at most 15 digits before the point, what Excel keeps exactly -, first row bold). The layout of an uploaded original is not kept:
   the model only knows its text.
 - **A connected software's tool returns files** (an MCP embedded resource, e.g. a ZIP archive): stored like a created
