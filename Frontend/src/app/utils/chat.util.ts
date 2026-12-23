@@ -73,12 +73,26 @@ export function clampListWidth(width: number): number {
     return Math.round(Math.min(LIST_WIDTH.max, Math.max(LIST_WIDTH.min, width)));
 }
 
-/** How close to the end a list counts as at its end - a pixel or two off after a resize must not stop following. */
+/** How close to the end a reader scrolling down must come for the chat to follow the answer again. */
 const FOLLOW_SLACK_PX = 80;
 
-/** Whether the reader is at the newest message: the chat follows the answer then, not once they scrolled up to read. */
-export function atLatest(scrollTop: number, scrollHeight: number, clientHeight: number): boolean {
-    return scrollHeight - scrollTop - clientHeight <= FOLLOW_SLACK_PX;
+/** Browsers round the scroll position: a list at its end can be a pixel or two short of it. */
+const ROUNDING_PX = 2;
+
+/** Where a scrolled list stands - the fields of its element. */
+export type ScrollPosition = Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">;
+
+/**
+ * Whether the chat goes on following the answer after a scroll: scrolling up stops it, however little - the next word
+ * would pull the reader down again -, coming back to the end resumes it. A list that got shorter moves up too, but
+ * stays at its end: that is not the reader.
+ */
+export function followsAfterScroll(follows: boolean, previousTop: number, list: ScrollPosition): boolean {
+    const toEnd = list.scrollHeight - list.scrollTop - list.clientHeight;
+    if (list.scrollTop < previousTop) {
+        return follows && toEnd <= ROUNDING_PX;
+    }
+    return follows || (list.scrollTop > previousTop && toEnd <= FOLLOW_SLACK_PX);
 }
 
 /** Conversations under a heading of when they were last used. */

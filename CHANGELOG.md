@@ -6,7 +6,7 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
-## [2.1.0] - 2026-12-2
+## [2.1.0] - 2026-12-23
 
 ### Added
 
@@ -62,6 +62,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- The chat stops scrolling along with an answer as soon as you scroll up, however little - a short turn of the mouse
+  wheel was pulled back down by the next word - and stays where you read when the answer is finished. Scrolled back to
+  the end, it follows the answer again.
 - Parts of an answer from general knowledge were marked with the English "General knowledge:" in answers in other
   languages; the mark is now in the answer's language, its wording may vary a little.
 - A file or an answer of the connected software holding the character U+0000 (a log cut off while it was written)
