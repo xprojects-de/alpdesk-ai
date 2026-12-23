@@ -940,6 +940,7 @@
       "send": "Send",
       "stop": "Stop",
       "stopHint": "Stop - the answer is still saved",
+      "stopHintAgent": "Stop - question and answer are not saved",
       "disclaimer": "Answers may contain mistakes. Check important details in the source."
     },
     "action": {

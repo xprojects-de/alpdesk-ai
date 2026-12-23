@@ -74,6 +74,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- **A conversation keeps its template when you leave the chat page and come back**: the template choice showed
+  "Standard" again, and the next question went without the template. Stopping an answer of a tenant's A2A agent now
+  says that nothing of it is saved.
 - **A long answer in one piece is no longer cut off after five minutes**: the MCP server's `ask_assistant`,
   `POST /api/v1/chat` and `/a2a` send nothing until the answer is done, and the server closed such a connection after
   five quiet minutes - the answer went on unseen and was billed. It now waits 20 minutes. **Behind your own reverse

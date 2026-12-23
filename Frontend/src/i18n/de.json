@@ -940,6 +940,7 @@
       "send": "Senden",
       "stop": "Stopp",
       "stopHint": "Stopp - die Antwort wird trotzdem gespeichert",
+      "stopHintAgent": "Stopp - Frage und Antwort werden nicht gespeichert",
       "disclaimer": "Antworten können Fehler enthalten. Prüfen Sie wichtige Angaben in der Quelle."
     },
     "action": {

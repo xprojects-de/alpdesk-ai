@@ -608,7 +608,12 @@ import {allSoftwareOff, choiceToSend, showsSoftwareChoice, topicsSwitchedOn} fro
                                 <button
                                     class="send stop"
                                     (click)="stop()"
-                                    [matTooltip]="'chat.composer.stopHint' | transloco"
+                                    [matTooltip]="
+                                        (answersThroughAgent()
+                                            ? 'chat.composer.stopHintAgent'
+                                            : 'chat.composer.stopHint'
+                                        ) | transloco
+                                    "
                                     [attr.aria-label]="'chat.composer.stop' | transloco"
                                 >
                                     <mat-icon>stop</mat-icon>
@@ -1548,6 +1553,12 @@ export class ChatComponent {
         this.store.dispatch(ChatActions.loadTemplates());
         this.store.dispatch(ChatActions.loadSoftwarePrompts());
         this.store.dispatch(ChatActions.loadSoftware());
+
+        // Back on the page with a conversation still open: it goes on with its template, like one opened by a click.
+        const stillOpen = this.conversations().find(conversation => conversation.id === this.selectedId());
+        if (stillOpen) {
+            this.template.setValue(pickTemplate(this.templates(), stillOpen.templateId));
+        }
 
         effect(() => this.model.setValue(pickChatModel(this.chatModels(), this.model.value ?? this.readLastModel())));
         this.model.valueChanges.pipe(takeUntilDestroyed()).subscribe(id => this.rememberModel(id));
