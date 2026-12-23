@@ -240,6 +240,12 @@ class TaskStartSpec extends Specification {
         run.errorCode == "task.resultInvalid"
         run.findings == []
 
+        and: "an MCP client reads the failure, not that there was nothing to report"
+        String mcpKey = (api.call(setup.token, "POST", "/tenant/admin/mcp-keys", [name: "Claude", taskIds: [task.id]]) as Map).plainKey
+        String told = tool(mcpKey, "task_run", [task: task.name, run: started.runId]).content[0].text
+        told.contains("ended FAILED")
+        !told.contains("nothing to report")
+
         cleanup:
         models.verifyHold?.countDown()
     }
@@ -276,6 +282,7 @@ class TaskStartSpec extends Specification {
         String viaMcp = tool(mcpKey, "run_task", [task: task.name]).content[0].text
 
         then:
+        viaMcp.contains("nothing to report")
         (run.answers as List<Map>)*.step == ["summary"]
         ((run.answers as List<Map>)[0].text as String).startsWith("Antwort von summary (Runde 1)")
         viaMcp.contains("summary:\nAntwort von summary (Runde 1)")

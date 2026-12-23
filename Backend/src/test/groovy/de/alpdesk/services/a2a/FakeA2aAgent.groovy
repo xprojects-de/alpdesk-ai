@@ -325,6 +325,12 @@ class FakeA2aAgent {
         @Override
         void execute(RequestContext context, AgentEmitter emitter) throws A2AError {
             String question = textOf(context.message.parts())
+            if (question.contains("[[slow]]")) {
+                Thread.sleep(agent.slowMillis)
+            }
+            if (question.contains("[[fail]]")) {
+                throw new InternalError("Der Agent ist gestört")
+            }
             if (context.task != null && context.task.status().state() == TaskState.TASK_STATE_INPUT_REQUIRED) {
                 if (question.contains("[[failed-task]]")) {
                     emitter.fail(emitter.newAgentMessage([new TextPart("Die Buchung schlug fehl")] as List<Part<?>>, null))
@@ -334,12 +340,6 @@ class FakeA2aAgent {
                 emitter.addArtifact([new TextPart("Fortgesetzt: " + question)] as List<Part<?>>, "answer", "answer", [:])
                 emitter.complete()
                 return
-            }
-            if (question.contains("[[slow]]")) {
-                Thread.sleep(agent.slowMillis)
-            }
-            if (question.contains("[[fail]]")) {
-                throw new InternalError("Der Agent ist gestört")
             }
             def askBack = question =~ /\[\[ask-back ([^\]]+)\]\]/
             if (askBack.find()) {

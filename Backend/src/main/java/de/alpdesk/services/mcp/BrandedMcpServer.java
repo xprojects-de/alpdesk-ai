@@ -224,7 +224,7 @@ public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessSe
         Long mcpKeyId = AssistantMcpTools.mcpKeyId(context);
         if (McpSchema.METHOD_PROMPT_LIST.equals(request.method())) {
             List<McpSchema.Prompt> all = new ArrayList<>();
-            if (asksAssistant(mcpKeyId)) {
+            if (offersTemplates(mcpKeyId)) {
                 all.addAll(prompts.get().list(tenantId, brand(context)).prompts());
             }
             all.addAll(software.get().prompts(tenantId, mcpKeyId));
@@ -240,16 +240,16 @@ public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessSe
         return McpSchema.JSONRPCResponse.result(request.id(), templatePrompt(context, tenantId, mcpKeyId, name, arguments));
     }
 
-    /** The templates are the assistant's: a key that may not ask it is offered none of them as prompts. */
-    private boolean asksAssistant(Long mcpKeyId) {
-        return keys.get().toolsOf(mcpKeyId).contains(AssistantMcpTools.ASK_ASSISTANT);
+    /** The templates as prompts go with list_templates: none for a key that may not ask, or while an agent answers. */
+    private boolean offersTemplates(Long mcpKeyId) {
+        return keys.get().toolsOf(mcpKeyId).contains(AssistantMcpTools.LIST_TEMPLATES);
     }
 
     /** A template's prompt - a failure of ours (the database) is the prompt's text too, like a passed-through one's. */
     private McpSchema.GetPromptResult templatePrompt(McpTransportContext context, Long tenantId, Long mcpKeyId,
                                                      String name, @Nullable Map<String, Object> arguments) {
         try {
-            if (!asksAssistant(mcpKeyId)) {
+            if (!offersTemplates(mcpKeyId)) {
                 return promptFailed(name, "Unknown prompt: " + name + " - it is not offered to this key (any more); "
                         + "list the prompts again");
             }

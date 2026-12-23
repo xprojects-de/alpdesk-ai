@@ -25,6 +25,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -88,7 +89,7 @@ public class AssistantMcpTools {
     SyncToolSpecification askAssistant() {
         McpSchema.Tool tool = McpSchema.Tool.builder()
                 .name(ASK_ASSISTANT)
-                .description(askDescription(UNBRANDED, true))
+                .description(askDescription(UNBRANDED, true, true))
                 .inputSchema(json, ASK_SCHEMA)
                 .annotations(READ_ONLY)
                 .build();
@@ -233,7 +234,8 @@ public class AssistantMcpTools {
         }
         if (asks) {
             ways.add("ask " + brand + " with " + ASK_ASSISTANT + (searches || lists
-                    ? " for a template, files to check against the company's rules, or an answer that needs the "
+                    ? " for " + (tools.contains(LIST_TEMPLATES) ? "a template, " : "")
+                    + "files to check against the company's rules, or an answer that needs the "
                     + "company's connected software" : ""));
         }
         return brand + " is the AI assistant of the company: it knows the company's own documents, rules and ways of "
@@ -266,29 +268,44 @@ public class AssistantMcpTools {
         String assistant = brand + " (" + UNBRANDED + ")";
         boolean searches = tools.stream().anyMatch(tool -> tool.name().equals(KnowledgeMcpTools.SEARCH_KNOWLEDGE));
         boolean lists = tools.stream().anyMatch(tool -> tool.name().equals(KnowledgeMcpTools.LIST_DOCUMENTS));
+        boolean templates = tools.stream().anyMatch(tool -> tool.name().equals(LIST_TEMPLATES));
         List<McpSchema.Tool> branded = new ArrayList<>();
         for (McpSchema.Tool tool : tools) {
             String description = switch (tool.name()) {
-                case ASK_ASSISTANT -> askDescription(assistant, searches) + knows + offers;
+                case ASK_ASSISTANT -> askDescription(assistant, searches, templates) + knows + offers;
                 case LIST_TEMPLATES -> listDescription(assistant);
                 case KnowledgeMcpTools.SEARCH_KNOWLEDGE -> KnowledgeMcpTools.searchDescription(brand) + knows;
                 case KnowledgeMcpTools.READ_DOCUMENT -> KnowledgeMcpTools.readDescription(brand, searches, lists);
                 case KnowledgeMcpTools.LIST_DOCUMENTS -> KnowledgeMcpTools.listDescription(brand, searches);
                 default -> tool.description();
             };
-            branded.add(new McpSchema.Tool(tool.name(), tool.title(), description, tool.inputSchema(),
+            Map<String, Object> schema = tool.name().equals(ASK_ASSISTANT) && !templates
+                    ? withoutTemplate(tool.inputSchema()) : tool.inputSchema();
+            branded.add(new McpSchema.Tool(tool.name(), tool.title(), description, schema,
                     tool.outputSchema(), tool.annotations(), tool.meta(), tool.icons()));
         }
         return branded;
     }
 
-    /** searches: the key is offered search_knowledge too - then facts are the client's own to look up. */
-    private static String askDescription(String assistant, boolean searches) {
+    private static Map<String, Object> withoutTemplate(Map<String, Object> askSchema) {
+        Map<String, Object> schema = new LinkedHashMap<>(askSchema);
+        Map<Object, Object> properties = new LinkedHashMap<>((Map<?, ?>) askSchema.get("properties"));
+        properties.remove("template");
+        schema.put("properties", properties);
+        return schema;
+    }
+
+    /**
+     * searches: the key is offered search_knowledge too - then facts are the client's own to look up; templates: false
+     * while an agent answers for the tenant.
+     */
+    private static String askDescription(String assistant, boolean searches, boolean templates) {
+        String template = templates ? "a template's answer, " : "";
         String when = searches
                 ? "For facts from the documents prefer " + KnowledgeMcpTools.SEARCH_KNOWLEDGE + " and "
-                + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself; ask here for a template's answer, files to "
+                + KnowledgeMcpTools.READ_DOCUMENT + " and answer yourself; ask here for " + template + "files to "
                 + "check or what needs the company's connected software."
-                : "Ask here for facts from the company's documents, a template's answer, files to check or what needs "
+                : "Ask here for facts from the company's documents, " + template + "files to check or what needs "
                 + "the company's connected software.";
         return "Asks " + assistant + " a question. It searches the company's documents and answers with the documents "
                 + "it used as sources. " + when + " Each call stands alone - it does not "

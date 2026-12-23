@@ -178,6 +178,8 @@ the key's dialog, columns of `tenant_mcp_key`, read at every request (`McpKeySer
 | `searchesKnowledge` | `search_knowledge` | on | on |
 | `listsDocuments` | `list_documents` | off | off |
 
+- **While an A2A agent answers the tenant's chat** no template is offered - neither `list_templates` nor the prompts nor
+  `ask_assistant`'s `template`: the agent takes none (as on the A2A card, [a2a.md](a2a.md)).
 - `read_document` goes with either way to a document's id: offered while the key searches or lists.
 - **The task tools** (`list_tasks`, `run_task`, `task_run`) have no switch: they are offered while a task is assigned
   to the key, and not otherwise (before, every key listed them and `list_tasks` answered "No task is opened to you").

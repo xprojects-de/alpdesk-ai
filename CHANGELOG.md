@@ -83,6 +83,12 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   run at that file, so the files after it were never read. Such a file is now refused like any unreadable document,
   and the run goes on.
 - A mail whose text or attachment name carries a character the database does not store (U+0000) is read without it.
+- Where an A2A agent answers the company's chat: a conversation no longer fails for good after the agent asked back and
+  then no longer knew its task (agents that do not stream); a scheduled task's prompt the agent answers without a
+  text fails the run instead of passing on an empty answer; MCP clients are no longer offered the templates, which the agent
+  does not take.
+- A scheduled task's run that failed, was cancelled or stayed unclear no longer tells MCP and A2A clients "nothing to
+  report".
 
 ### Security
 

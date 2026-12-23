@@ -214,7 +214,11 @@ public class McpKeyService {
         TenantMcpKey key = found.get();
         Set<String> tools = new HashSet<>();
         if (key.asksAssistant()) {
-            tools.addAll(List.of(AssistantMcpTools.ASK_ASSISTANT, AssistantMcpTools.LIST_TEMPLATES));
+            tools.add(AssistantMcpTools.ASK_ASSISTANT);
+            // A tenant answering through its agent takes no template (ChatService.prepareForAgent): none is offered.
+            if (connectionService.answeringAgent(key.tenantId()).isEmpty()) {
+                tools.add(AssistantMcpTools.LIST_TEMPLATES);
+            }
         }
         if (key.searchesKnowledge()) {
             tools.add(KnowledgeMcpTools.SEARCH_KNOWLEDGE);

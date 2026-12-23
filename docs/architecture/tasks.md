@@ -503,9 +503,9 @@ the connection, its address and encrypted key, the internal hosts and the tool's
   areas are the task's, not those of whoever starts it: an answer handed on reaches the API or MCP key the task is
   assigned to also when the key itself is not assigned to these areas - the tenant admin who assigns the task
   decides that. A tenant
-  answering through its A2A agent has the step answered by the agent (`task.agentAsksBack` when it asks back; the
-  admin's A2A switch off fails the step with `a2a.notAllowed`, as the chat is refused): the
-  agent gets the step's prompt, the findings and files of its inputs and, with `choices`, the request for the
+  answering through its A2A agent has the step answered by the agent (`task.agentAsksBack` when it asks back,
+  `chat.noAnswer` when it answers without a text - files alone too, the step takes none; the admin's A2A switch off fails the step with `a2a.notAllowed`, as the chat is refused): the agent
+  gets the step's prompt, the findings and files of its inputs and, with `choices`, the request for the
   `CHOICE` line - not the rules our model gets (task and run go in the metadata). Such a tenant may leave `model` out
   of an assistant's prompt; any other gets `task.modelRequiredWithoutAgent` at the check - and at the run, when the
   tenant's agent stopped answering the chat since. An area, software or template deleted since the check fails the

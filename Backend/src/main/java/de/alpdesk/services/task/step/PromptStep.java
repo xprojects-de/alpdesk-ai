@@ -224,6 +224,10 @@ public class PromptStep {
             throw new ServiceException(HttpStatus.BAD_GATEWAY, "task.agentAsksBack", agent.name()
                     + " asks back - a task has no person to answer: " + answer.text(), Map.of("agent", agent.name()));
         }
+        if (answer.text().isBlank()) {
+            throw new ServiceException(HttpStatus.BAD_GATEWAY, "chat.noAnswer",
+                    agent.name() + " gave no answer - please try again", Map.of("model", agent.name()));
+        }
         String choice = null;
         if (!step.choices().isEmpty()) {
             choice = choice(answer.text(), step.choices());
