@@ -852,8 +852,9 @@ kept nowhere (`services.chat.SentFiles`).
   lines (500) and `tool-text` characters (40,000); a line is cut after 1000 (search) or 2000 (read) characters; the
   result says how to go on - a search ends at the first match that does not fit, so from_line leads back to it. The instructions tell it to explore until it can answer, to check against the documents
   and to name file and line numbers.
-- **Up to `app.chat.sent-files.rounds` rounds** (12) when a file is explored, else 6 - every round is a provider call
-  in the usage. Whoever wants one round sends less: what fits into `inline-text` goes in one call.
+- **Up to `app.chat.sent-files.rounds` rounds** (12) when a file is explored - the more of it and the chat's own
+  `app.chat.rounds` (12 as well since 23 December 2026) counts, so it matters only where it is set higher. Every round is a provider call in the
+  usage. Whoever wants one round sends less: what fits into `inline-text` goes in one call.
 - A model that cannot call tools gets the rest cut at the budget, with a note to say so.
 - All limits are `app.chat.sent-files.*` properties (`APP_CHAT_SENT_FILES_*`).
 
@@ -1163,8 +1164,12 @@ gets tools and decides when to use them; more tools (an API, an MCP server, ...)
   times: in one piece for `/api/v1/chat` with history, for a question answered once, and streamed for the chat): the
   caller gives it model, key, options, messages, tools with their `ToolContext` and the rounds (`AgentRun`) and stores
   what it answers - the answer in one piece is the stream collected (`run`, 13 October 2026, see "Reasoning in a
-  loop"). Up to 6 rounds (12 while a sent file is explored) - the model calls tools (several per round), gets their results
-  and goes on; the last round must answer in text: Anthropic, OpenAI and Gemini get the tools listed with tool choice
+  loop"). Up to `app.chat.rounds` rounds (`APP_CHAT_ROUNDS`, 12; the more of it and the rounds of an explored file or a
+  video) - six until 23 December 2026: the limit is what ends a model that searches on and on (a Qwen model ran in such a
+  loop, October 2026), and six were enough for searching, reading, creating and answering, but not for a question
+  to the connected software, a chain of a step per round with a model that calls one tool at a time (a local model
+  on its own server: 6 of 285 answers were the tool call it still needed, written as text into the last round; the most tool calls a right answer took there were ten). The
+  model calls tools (several per round), gets their results and goes on; the last round must answer in text: Anthropic, OpenAI and Gemini get the tools listed with tool choice
   `NONE` (Claude refuses a history with tool calls without the tools' definitions - "must define tools"), a model on an
   own server gets none (langchain4j's Ollama client refuses a tool choice); a call made anyway is not run
   (`AiModels.request`). Every round is recorded as usage. A tool result can only be text with every provider, so the **files the tools return follow the results as a

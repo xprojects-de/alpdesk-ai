@@ -171,7 +171,7 @@ pixels, one frame per second) are gone.
   up none after it. The conversation's messages stay - only files expire. Not built on purpose: a sweep
   of storage folders without a row (a delete that failed) - the job works from the rows; an index for its query (a
   scan of one tenant's files an hour).
-- **Rounds**: an answer about a video may take `app.chat.video-rounds` (16) rounds instead of 6 - probing, an
+- **Rounds**: an answer about a video may take `app.chat.video-rounds` (16) rounds instead of the chat's `app.chat.rounds` (12, six when this was measured) - probing, an
   overview, frames, looking, searching, drawing, checking and handing out took 15 tool calls in a test;
   with 6 the model stopped before it had looked at the frames. Only with a video that has not expired, the code
   tools and the video sandbox (every round sends the frames looked at again).

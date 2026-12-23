@@ -110,11 +110,6 @@ public class ChatService {
     /** How long storing an answer waits for the conversation's title - it was asked while the answer was written. */
     private static final Duration TITLE_WAIT = Duration.ofSeconds(3);
     /**
-     * Rounds of one answer: the model may call tools in all but the last, which must answer in text. Six leave room for
-     * searching, reading, creating and answering.
-     */
-    private static final int MAX_ROUNDS = 6;
-    /**
      * The files ask_assistant sends with one answer together at most (docs/architecture/mcp.md "Files for the client"):
      * they go in the MCP tool result, base64 for a binary one - as large as our client takes from a software.
      */
@@ -380,6 +375,14 @@ public class ChatService {
     private final McpTools software;
     private final McpConnectionService connectionService;
     private final AgentAnswers agentAnswers;
+    /**
+     * Rounds of one answer: the model may call tools in all but the last, which must answer in text. The limit is what
+     * ends a model that searches on and on (a Qwen model, October 2026 - the reason it was six). Six were enough for
+     * searching, reading, creating and answering, not for a question to the connected software: a chain (find the
+     * client, its year, its accounts, read, calculate), and a model calling one tool per round wrote the call it still
+     * needed into the last round's text (a local model on its own server, 23 December 2026).
+     */
+    private final int rounds;
     private final int sentFileRounds;
     private final int videoRounds;
 
@@ -389,6 +392,7 @@ public class ChatService {
                        PendingActionRepository actions, SentFiles sentFiles, KnowledgeAreaService areas,
                        Sandboxes sandboxes, WebSearchAccess webSearch, McpTools software,
                        McpConnectionService connectionService, AgentAnswers agentAnswers,
+                       @Value("${app.chat.rounds}") int rounds,
                        @Value("${app.chat.sent-files.rounds}") int sentFileRounds,
                        @Value("${app.chat.video-rounds}") int videoRounds) {
         this.tenants = tenants;
@@ -406,6 +410,7 @@ public class ChatService {
         this.actions = actions;
         this.sentFiles = sentFiles;
         this.areas = areas;
+        this.rounds = rounds;
         this.sentFileRounds = sentFileRounds;
         this.videoRounds = videoRounds;
         this.sandboxes = sandboxes;
@@ -1217,14 +1222,14 @@ public class ChatService {
      * rounds ran out before the frames were looked at (Claude Haiku 5.5, 17 October 2026).
      */
     private int maxRounds(PreparedChat chat) {
-        int rounds = MAX_ROUNDS;
+        int most = rounds;
         if (!chat.tools().exploredFiles().isEmpty()) {
-            rounds = Math.max(rounds, sentFileRounds);
+            most = Math.max(most, sentFileRounds);
         }
         if (examinesVideo(chat)) {
-            rounds = Math.max(rounds, videoRounds);
+            most = Math.max(most, videoRounds);
         }
-        return rounds;
+        return most;
     }
 
     private static boolean examinesVideo(PreparedChat chat) {

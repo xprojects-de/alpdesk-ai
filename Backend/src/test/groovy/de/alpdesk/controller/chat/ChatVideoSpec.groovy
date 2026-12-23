@@ -179,7 +179,7 @@ class ChatVideoSpec extends Specification {
         "a video that expired"               | ["lauf.mp4": mp4(1024)]                | true  | true    || false
     }
 
-    def "an answer about a video may take up to 16 rounds - the last must answer; without a video 6: #reason"() {
+    def "an answer about a video may take up to 16 rounds - the last must answer; without a video app.chat.rounds, 6 in the specs: #reason"() {
         given:
         def setup = chatSetup(true)
         sandboxes.up = up
