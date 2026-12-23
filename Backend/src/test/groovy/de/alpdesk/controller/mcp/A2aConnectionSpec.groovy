@@ -1,5 +1,6 @@
 package de.alpdesk.controller.mcp
 
+import de.alpdesk.security.SecretCipher
 import de.alpdesk.services.a2a.A2aClient
 import de.alpdesk.services.a2a.FakeA2aAgent
 import de.alpdesk.services.ai.AiApi
@@ -7,6 +8,7 @@ import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.mcp.McpAddresses
 import de.alpdesk.services.oauth.FakeAuthorizationServer
 import io.micronaut.context.annotation.Value
+import io.micronaut.data.connection.jdbc.advice.DelegatingDataSource
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
@@ -16,6 +18,7 @@ import org.a2aproject.sdk.spec.AgentInterface
 import spock.lang.Shared
 import spock.lang.Specification
 
+import javax.sql.DataSource
 import java.time.Duration
 
 /**
@@ -35,6 +38,17 @@ class A2aConnectionSpec extends Specification {
 
     @Inject
     McpAddresses addresses
+
+    @Inject
+    SecretCipher cipher
+
+    /** Through the pool itself: outside a transaction the injected DataSource hands out no connection. */
+    DataSource managementDatabase
+
+    @Inject
+    void setManagementDatabase(DataSource dataSource) {
+        managementDatabase = DelegatingDataSource.unwrapDataSource(dataSource)
+    }
 
     @Value('${app.ai.timeout}')
     Duration timeout
@@ -102,6 +116,28 @@ class A2aConnectionSpec extends Specification {
         then:
         (reloaded.tools as List<Map>)*.name == ["lager"]
         reloaded.instructions == "Fakeagent\nNeue Beschreibung"
+    }
+
+    def "a key with an invisible sign is refused, and one stored earlier never gets into an error"() {
+        given:
+        def setup = connected()
+        def path = "/tenant/admin/mcp-connections/${setup.connection.id}"
+        def badKey = "agent-key\u200B-123456"
+
+        expect: "a new one is refused"
+        api.status(setup.admin, "PUT", path, request() + [apiKey: badKey]) == HttpStatus.BAD_REQUEST
+
+        when: "stored before the check knew it"
+        managementDatabase.connection.withCloseable {
+            def update = it.prepareStatement("UPDATE mcp_connection SET api_key = ? WHERE id = ?")
+            update.setString(1, cipher.encrypt(badKey))
+            update.setLong(2, setup.connection.id as long)
+            update.executeUpdate()
+        }
+        def reloaded = api.call(setup.admin, "POST", "$path/reload") as Map
+
+        then:
+        reloaded.toolsError == "Fakeagent: our stored key can no longer be read - enter it again in the connection"
     }
 
     def "a skill named twice by the card is kept once"() {

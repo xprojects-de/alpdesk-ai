@@ -303,6 +303,7 @@ class McpConnectionSpec extends Specification {
         "credentials in it"    | { s -> [name: "Buchhaltung", baseUrl: "https://user:pw@software.example.com/mcp"] }
         "a host in its path"   | { s -> [name: "Buchhaltung", baseUrl: s.url().replace("/mcp", "//software.example.com/mcp")] }
         "a key with blanks"    | { s -> [name: "Buchhaltung", baseUrl: s.url(), apiKey: "a key"] }
+        "an invisible sign"    | { s -> [name: "Buchhaltung", baseUrl: s.url(), apiKey: "software-key\u200B-123"] }
     }
 
     def "a name is unique within the tenant"() {

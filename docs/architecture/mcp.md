@@ -669,7 +669,8 @@ call - is not built: when a module needs it.
 - **Connections** (`mcp_connection`, `services.mcp.McpConnectionService`): the tenant admins
   (`/tenant/admin/mcp-connections`) and the admin (`/admin/tenants/{id}/mcp-connections`) enter the software's MCP
   server - name (unique per tenant, at most 80 characters), address, optional key. The key is stored encrypted
-  (`SecretCipher`), shown as `keyHint` only, and stays with its host: an address on another origin drops it unless a
+  (`SecretCipher`), visible ASCII only (400 `key.notApiKey` - the JDK's HTTP client names a header value it refuses,
+  the whole key, in its message), shown as `keyHint` only, and stays with its host: an address on another origin drops it unless a
   new one comes (like own model servers). **Another address is another software**: its tools are read anew and come in
   off, the old ones are removed - what was chosen for a tool (on, `changes`) must not pass to a tool of the same name
   there. For the same reason its resources stop going to MCP clients (`passes_resources` off - the switch opens all of

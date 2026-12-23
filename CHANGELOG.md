@@ -92,6 +92,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - Three kinds of files that cost far more than their size are refused before they are read: an old Office file or
   Outlook message whose parts all point at the same data, a mail made of more than 100,000 empty parts, and a
   `list_documents` filter of more than 200 characters.
+- The key of a connected A2A agent holding an invisible or special sign (copied along from a web page, say) was
+  written to the log, the page "Application log" and the daily report. Such a key is refused now; one already stored
+  has to be entered again. If the log shows "invalid header value", renew that key at the agent.
 
 ## [2.0.1] - 2026-12-08
 
