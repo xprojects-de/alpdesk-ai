@@ -222,7 +222,11 @@ public final class DocumentImages {
             for (int bits : reader.getRawImageType(index).getSampleModel().getSampleSize()) {
                 bitsPerPixel += bits;
             }
-            long stripBytes = ((long) reader.getTileWidth(index) * bitsPerPixel + 7) / 8 * reader.getTileHeight(index);
+            // A strip may declare more rows than the page has (RowsPerStrip 65535): it holds the page's at most. A tile
+            // is decoded whole, whatever the page's size.
+            int rows = reader.isImageTiled(index) ? reader.getTileHeight(index)
+                    : Math.min(reader.getTileHeight(index), reader.getHeight(index));
+            long stripBytes = ((long) reader.getTileWidth(index) * bitsPerPixel + 7) / 8 * rows;
             if (stripBytes > MAX_TIFF_STRIP_BYTES) {
                 long maxMb = MAX_TIFF_STRIP_BYTES / (1024 * 1024);
                 throw ServiceException.badRequest("image.stripTooLarge", "A page of the image is stored in a block of "

@@ -101,6 +101,7 @@ final class MailDocument {
         OleCompressedData.requireOwnStreams(content);
         MAPIMessage message = new MAPIMessage(new ByteArrayInputStream(content));
         message.setReturnNullOnMissingChunk(true);
+        guessCodePage(message);
         String body = message.getTextBody();
         String html = message.getHtmlBody();
         boolean noBody = blank(body) && blank(html);
@@ -128,6 +129,18 @@ final class MailDocument {
         }
         text.attachmentsNotRead(attachmentNames(message, html));
         return text.text().strip();
+    }
+
+    /**
+     * A message not saved as Unicode says its code page in its properties - POI reads it as CP1252 unless asked. A
+     * code page nobody knows leaves it at that: the mail is read all the same.
+     */
+    private static void guessCodePage(MAPIMessage message) {
+        try {
+            message.guess7BitEncoding();
+        } catch (RuntimeException e) {
+            // POI's own reading stays
+        }
     }
 
     private static String sender(MAPIMessage message) {

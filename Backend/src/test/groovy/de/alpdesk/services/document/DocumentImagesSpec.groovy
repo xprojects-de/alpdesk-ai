@@ -131,6 +131,11 @@ class DocumentImagesSpec extends Specification {
         "a strip of 190 MB (8,000 x 8,000 in colour)"     | Tiffs.LZW       | 8_000  || "A page of the image is stored in a block of more than 128 MB"
     }
 
+    def "a TIFF page in one strip that declares more rows than the page has is read - the strip holds the page's"() {
+        expect: "an A4 page at 300 dpi: 65,535 rows of it would be 162 MB, its 3,508 are 9"
+        DocumentImages.pages(Tiffs.singleStrip(2480, 3508, 65_535)).withCloseable { it.pageAsJpeg(1) }.length > 0
+    }
+
     def "a TIFF page Java cannot decode (#reason) is refused - the pages around it are read"() {
         given:
         def tiff = Tiffs.withTag(Tiffs.pages(3), 2, tag, value)

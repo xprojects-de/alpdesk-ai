@@ -6,6 +6,7 @@ import org.apache.poi.hssf.usermodel.HSSFWorkbook
 import org.apache.poi.hwpf.HWPFDocument
 import org.apache.poi.poifs.filesystem.POIFSFileSystem
 import org.apache.poi.sl.usermodel.PictureData
+import org.apache.poi.ss.usermodel.Workbook
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -34,16 +35,16 @@ class OldOffice {
         write(null) { OutputStream out -> slides().write(out) }
     }
 
-    static byte[] protectedDoc() {
-        write("geheim") { OutputStream out -> new HWPFDocument(new ByteArrayInputStream(doc())).write(out) }
+    static byte[] protectedDoc(String password = "geheim") {
+        write(password) { OutputStream out -> new HWPFDocument(new ByteArrayInputStream(doc())).write(out) }
     }
 
-    static byte[] protectedXls() {
-        write("geheim") { OutputStream out -> workbook("Brennerdüse").write(out) }
+    static byte[] protectedXls(String password = "geheim") {
+        write(password) { OutputStream out -> workbook("Brennerdüse").write(out) }
     }
 
-    static byte[] protectedPpt() {
-        write("geheim") { OutputStream out -> slides().write(out) }
+    static byte[] protectedPpt(String password = "geheim") {
+        write(password) { OutputStream out -> slides().write(out) }
     }
 
     /** The file with a macro project, as Word keeps one: a storage "Macros" with the VBA modules. */
@@ -71,7 +72,7 @@ class OldOffice {
      * writes a small drawing, whose compressed data in the stream "Pictures" is then replaced - so the file stays small
      * whatever the drawing unpacks to.
      */
-    static byte[] pptWithDrawing(long unpackedBytes) {
+    static byte[] pptWithDrawing(long unpackedBytes, boolean smallWindow = false) {
         def show = slides()
         def emf = new byte[200]
         // An EMF header: record type 1, size 88, signature " EMF".
@@ -80,9 +81,29 @@ class OldOffice {
         def container = new POIFSFileSystem(new ByteArrayInputStream(write(null) { OutputStream out -> show.write(out) }))
         byte[] pictures = container.createDocumentInputStream("Pictures").readAllBytes()
         container.root.getEntry("Pictures").delete()
-        container.createDocument(new ByteArrayInputStream(withCompressedData(pictures, zeros(unpackedBytes), unpackedBytes)),
-                "Pictures")
+        byte[] compressed = zeros(unpackedBytes)
+        if (smallWindow) {
+            // a zlib header declaring a 16 KB window, which the inflater takes like the usual 32 KB one
+            compressed[0] = 0x68
+            compressed[1] = 0x05
+        }
+        container.createDocument(new ByteArrayInputStream(withCompressedData(pictures, compressed, unpackedBytes)), "Pictures")
         writeContainer(container)
+    }
+
+    /**
+     * An Excel file with one EMF drawing that unpacks into this many bytes: POI adds a small drawing, whose compressed
+     * data is replaced before the file is written - cut into records of 8 KB, as Excel stores a drawing.
+     */
+    static byte[] xlsWithDrawing(long unpackedBytes) {
+        def workbook = workbook("Brennerdüse")
+        int index = workbook.addPicture(new byte[200], Workbook.PICTURE_TYPE_EMF)
+        def entry = workbook.workbook.getBSERecord(index)
+        byte[] compressed = zeros(unpackedBytes)
+        entry.blipRecord.@raw_pictureData = compressed
+        entry.blipRecord.compressedSize = compressed.length
+        entry.size = entry.blipRecord.recordSize
+        write(null) { OutputStream out -> workbook.write(out) }
     }
 
     /**

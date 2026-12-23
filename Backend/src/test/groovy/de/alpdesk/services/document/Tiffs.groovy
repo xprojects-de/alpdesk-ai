@@ -45,6 +45,17 @@ class Tiffs {
         tiff((1..count).collect { "Seite ${it} der Musterfirma".toString() }, compression, width, height)
     }
 
+    /** A grey page stored uncompressed in one strip, as scanners write it - the strip declaring this many rows. */
+    static byte[] singleStrip(int width, int height, long rowsPerStrip) {
+        def tags = [[IMAGE_WIDTH, width], [IMAGE_LENGTH, height], [258, 8], [COMPRESSION, 1], [262, 1], [STRIP_OFFSETS, 0],
+                    [277, 1], [ROWS_PER_STRIP, rowsPerStrip], [279, width * height]]
+        int data = 8 + 2 + tags.size() * 12 + 4
+        def file = ByteBuffer.allocate(data + width * height).order(ByteOrder.LITTLE_ENDIAN)
+        file.put("II".bytes).putShort((short) 42).putInt(8).putShort((short) tags.size())
+        tags.each { tag, value -> file.putShort((short) tag).putShort((short) 4).putInt(1).putInt((int) (tag == STRIP_OFFSETS ? data : value)) }
+        file.array()
+    }
+
     /** The file with a tag of a page's directory set to another value (an inline SHORT or LONG of one value). */
     static byte[] withTag(byte[] tiff, int page, int tag, long value) {
         def copy = tiff.clone() as byte[]

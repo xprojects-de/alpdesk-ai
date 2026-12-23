@@ -12,9 +12,11 @@ import com.vladsch.flexmark.ast.HardLineBreak;
 import com.vladsch.flexmark.ast.Heading;
 import com.vladsch.flexmark.ast.HtmlInline;
 import com.vladsch.flexmark.ast.IndentedCodeBlock;
+import com.vladsch.flexmark.ast.Link;
 import com.vladsch.flexmark.ast.ListItem;
 import com.vladsch.flexmark.ast.OrderedList;
 import com.vladsch.flexmark.ast.Paragraph;
+import com.vladsch.flexmark.ast.RefNode;
 import com.vladsch.flexmark.ast.SoftLineBreak;
 import com.vladsch.flexmark.ast.StrongEmphasis;
 import com.vladsch.flexmark.ast.Text;
@@ -254,6 +256,16 @@ public class FileRenderer {
                 // The only way to break a line inside a table's cell - models write it there.
                 case HtmlInline html when LINE_BREAK_TAG.matcher(html.getChars()).matches() ->
                         paragraph.createRun().addBreak();
+                // "[x]", "[ ]" or "[1]" is a link reference to the parser - without its definition it is text as written.
+                case RefNode reference when !reference.isDefined() ->
+                        run(paragraph, reference.getChars().toString(), bold, italic, size, false);
+                // A link keeps its address: the text alone would lose it.
+                case Link link -> {
+                    writeInline(paragraph, link, bold, italic, size);
+                    if (!link.getText().equals(link.getUrl())) {
+                        run(paragraph, " (" + link.getUrl() + ")", bold, italic, size, false);
+                    }
+                }
                 default -> {
                     if (node.hasChildren()) {
                         writeInline(paragraph, node, bold, italic, size);

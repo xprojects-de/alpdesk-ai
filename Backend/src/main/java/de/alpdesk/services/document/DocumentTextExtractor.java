@@ -188,9 +188,13 @@ public class DocumentTextExtractor {
      * "Article" for a Usenet message (message/news). A text that looks like a mail (message/rfc822, opening with
      * "From:") is a mail only when its name says .eml (or no text type): a .txt or .csv opening so is read as the text
      * its name says, headers included (decided 21 December 2026). Content that is not text keeps its type, whatever the
-     * name.
+     * name. Tika knows a mail by some first headers only: plain text named .eml is a mail too (one opening with
+     * "Authentication-Results:" or "Reply-To:" was read as text, its attachments' base64 included).
      */
     private MediaType textByName(MediaType detected, String fileName) {
+        if (detected.equals(MediaType.TEXT_PLAIN) && fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(".eml")) {
+            return MediaType.parse(MailDocument.EML);
+        }
         boolean mailLike = detected.toString().equals(MailDocument.EML);
         if (!mailLike && (ALLOWED.containsKey(detected.toString())
                 || !registry.isSpecializationOf(detected, MediaType.TEXT_PLAIN))) {
@@ -415,7 +419,7 @@ public class DocumentTextExtractor {
                 Map.of("max", max));
     }
 
-    private static ServiceException passwordProtected() {
+    static ServiceException passwordProtected() {
         return ServiceException.badRequest("document.passwordProtected", "The document is password-protected");
     }
 

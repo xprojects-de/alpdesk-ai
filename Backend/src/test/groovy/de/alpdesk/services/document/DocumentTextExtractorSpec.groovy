@@ -377,6 +377,11 @@ class DocumentTextExtractorSpec extends Specification {
         kind   | name           | content
         "DOC"  | "geheim.doc"   | OldOffice.protectedDoc()
         "XLS"  | "geheim.xls"   | OldOffice.protectedXls()
+        // Office's default password, which POI opens unasked - the guard cannot count what is encrypted.
+        "DOC with the default password" | "brief.doc"   | OldOffice.protectedDoc("VelvetSweatshop")
+        "XLS with the default password" | "mappe.xls"   | OldOffice.protectedXls("VelvetSweatshop")
+        "PPT with the default password" | "folien.ppt"  | OldOffice.protectedPpt("VelvetSweatshop")
+        "DOCX with the default password" | "brief.docx" | protectedDocx("VelvetSweatshop")
         "PPT"  | "geheim.ppt"   | OldOffice.protectedPpt()
         // An encrypted OOXML file is an OLE2 container Tika names x-tika-ooxml-protected - once a 415.
         "DOCX" | "geheim.docx"  | protectedDocx()
@@ -433,6 +438,26 @@ class DocumentTextExtractorSpec extends Specification {
         def e = thrown(ServiceException)
         e.code() == "document.partTooLarge"
         e.params() == [max: "500"]
+    }
+
+    def "a crafted #file whose drawing unpacks into more than the limit is refused as well"() {
+        when:
+        extractor.text(name, type, content)
+
+        then:
+        content.length < 1024 * 1024
+        def e = thrown(ServiceException)
+        e.code() == "document.partTooLarge"
+
+        where:
+        file                                                    | name           | type                            | content
+        "presentation, its zlib stream declaring a 16 KB window" | "schulung.ppt" | "application/vnd.ms-powerpoint" | OldOffice.pptWithDrawing(600L * 1024 * 1024, true)
+        "Excel file, the drawing cut into records of 8 KB"       | "preise.xls"   | "application/vnd.ms-excel"      | OldOffice.xlsWithDrawing(600L * 1024 * 1024)
+    }
+
+    def "an Excel file with a modest drawing is read"() {
+        expect:
+        extractor.extract("preise.xls", OldOffice.xlsWithDrawing(10L * 1024 * 1024)).text().contains("Brennerdüse")
     }
 
     def "a presentation with a modest drawing is read - the drawing is unpacked once, only counted"() {
@@ -586,14 +611,14 @@ class DocumentTextExtractorSpec extends Specification {
         out.toByteArray()
     }
 
-    private static byte[] protectedDocx() {
+    private static byte[] protectedDocx(String password = "geheim") {
         def plain = new ByteArrayOutputStream()
         def document = new XWPFDocument()
         document.createParagraph().createRun().setText("Die Werkstatt ist offen.")
         document.write(plain)
         def container = new POIFSFileSystem()
         def encryptor = new EncryptionInfo(EncryptionMode.agile).getEncryptor()
-        encryptor.confirmPassword("geheim")
+        encryptor.confirmPassword(password)
         encryptor.getDataStream(container).withCloseable { it.write(plain.toByteArray()) }
         def out = new ByteArrayOutputStream()
         container.writeFilesystem(out)
@@ -924,6 +949,38 @@ class DocumentTextExtractorSpec extends Specification {
         "an .eml without a name's help"        | "wartung"      | MimeMails.eml(text: "Die Wartung ist am Montag.")                         | "message/rfc822"             | "Subject: Wartung der Anlage"
         "an .msg named .doc is still a mail"   | "wartung.doc"  | OutlookMail.msg(subject: "Wartung der Anlage", body: "Am Montag.")        | "application/vnd.ms-outlook" | "Subject: Wartung der Anlage"
         "an .msg named .txt is still a mail"   | "wartung.txt"  | OutlookMail.msg(subject: "Wartung der Anlage", body: "Am Montag.")        | "application/vnd.ms-outlook" | "Subject: Wartung der Anlage"
+    }
+
+    def "an .eml opening with a header Tika does not know a mail by (#first) is read as a mail, not as text"() {
+        given:
+        def eml = (first + "\r\n" + new String(MimeMails.eml(text: "Der Brenner wird gewartet.", attachments: ["plan.pdf": pdf("Geheimtext")]), "US-ASCII")).getBytes("US-ASCII")
+
+        when:
+        def extracted = extractor.extract("wartung.eml", eml)
+
+        then:
+        extracted.mediaType() == "message/rfc822"
+        extracted.text().contains("Der Brenner wird gewartet.")
+        extracted.text().endsWith("Attachments: plan.pdf - not read")
+
+        where:
+        first << ["Authentication-Results: mx.example.com; spf=pass", "Reply-To: buero@example.com"]
+    }
+
+    def "a mail whose plain text is blank is read from its HTML text"() {
+        expect:
+        extractor.extract("angebot.eml", MimeMails.eml(text: " ", html: "<p>Das Angebot liegt bei.</p>")).text().endsWith("Das Angebot liegt bei.")
+    }
+
+    def "an Outlook message not saved as Unicode is read in its code page"() {
+        expect:
+        extractor.extract("przeglad.msg", OutlookMail.ansiMsg(1250, "Przegląd urządzenia", "Zażółć gęślą jaźń")).text()
+                .endsWith("Subject: Przegląd urządzenia\n\nZażółć gęślą jaźń")
+    }
+
+    def "an Outlook message naming a code page nobody knows is read all the same"() {
+        expect:
+        extractor.extract("wartung.msg", OutlookMail.ansiMsg(1252, "Wartung", "Am Montag.", 4711)).text().endsWith("Subject: Wartung\n\nAm Montag.")
     }
 
     def "an Outlook message is read like an .eml - recipients, its text, its attachments named; an attached message and an embedded picture not read"() {

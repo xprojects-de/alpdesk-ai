@@ -137,6 +137,17 @@ Die **Wartung** beginnt um *7 Uhr* - für alle Geräte.
         document.tables[0].rows[0].tableCells[0].paragraphs[0].runs[0].bold
     }
 
+    def "a DOCX keeps square brackets that are no link, and a link's address - in a table's cell and in the text"() {
+        when:
+        def markdown = "Offen [ ] und erledigt [x], siehe [Hersteller](https://example.com/ventil) und [https://example.com](https://example.com).\n\n" +
+                "| Aufgabe | Erledigt | Quelle |\n|---|---|---|\n| Kran prüfen [x] | [ ] | [1] [Hersteller](https://example.com/ventil) |\n"
+        def document = new XWPFDocument(new ByteArrayInputStream(renderer.render(OutputFormat.DOCX, markdown).content()))
+
+        then:
+        document.paragraphs[0].text == "Offen [ ] und erledigt [x], siehe Hersteller (https://example.com/ventil) und https://example.com."
+        document.tables[0].rows[1].tableCells*.text == ["Kran prüfen [x]", "[ ]", "[1] Hersteller (https://example.com/ventil)"]
+    }
+
     def "text formats are stored as written - CSV with a byte order mark for Excel, HTML as a whole document"() {
         expect:
         new String(renderer.render(OutputFormat.MD, "# Titel").content(), "UTF-8") == "# Titel"

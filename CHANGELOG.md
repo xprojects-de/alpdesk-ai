@@ -62,6 +62,10 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- A Word file the assistant creates keeps square brackets such as "[x]", "[ ]" or "[1]" and shows a link's address
+  after its text - both were lost.
+- A mail in a mailbox whose plain text part is empty is read from its HTML text; before, it was stored without its
+  text.
 - The chat stops scrolling along with an answer as soon as you scroll up, however little - a short turn of the mouse
   wheel was pulled back down by the next word - and stays where you read when the answer is finished. Scrolled back to
   the end, it follows the answer again.

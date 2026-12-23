@@ -1,6 +1,8 @@
 package de.alpdesk.controller.mcp
 
 import de.alpdesk.services.ai.AiApi
+import de.alpdesk.services.document.MimeMails
+import de.alpdesk.services.document.OldOffice
 import de.alpdesk.services.chat.ChatResult
 import de.alpdesk.services.chat.ChatService
 import de.alpdesk.services.ai.FakeAiModels
@@ -1323,6 +1325,26 @@ class McpConnectionSpec extends Specification {
         then:
         answer.files == null || answer.files == []
         answer.content.contains('Generation failed\n[file "error.log" returned with the error - not offered]')
+    }
+
+    def "a returned #kind is read like an upload of it"() {
+        given:
+        def setup = readSetup()
+        software.callContent = [FakeMcpSoftware.blob(uri, mimeType, content)]
+
+        when:
+        def result = api.ask(setup.token, [modelId: setup.chat.id, message: FIND_QUESTION])
+        def dataSource = databases.dataSource(tenants.findById(setup.tenant.id as Long).get().databaseName())
+
+        then:
+        fileRows.findText(dataSource, result.answer.files[0].id as Long).orElse("").contains(text)
+
+        where:
+        kind         | uri                   | mimeType                        | content                                       || text
+        "Word file"  | "file:///plan.doc"    | "application/msword"            | OldOffice.doc()                               || "Wärmetauscher"
+        "Excel file" | "file:///preise.xls"  | "application/vnd.ms-excel"      | OldOffice.xls()                               || "Prüfung im März"
+        "PowerPoint" | "file:///schulung"    | "application/vnd.ms-powerpoint" | OldOffice.ppt()                               || "Schulung Wärmepumpe"
+        "mail"       | "file:///wartung.eml" | "message/rfc822"                | MimeMails.eml(text: "Der Brenner wird gewartet.") || "Der Brenner wird gewartet."
     }
 
     def "the model reads a returned file's text by its type or its name - not a binary file's: #reason"() {

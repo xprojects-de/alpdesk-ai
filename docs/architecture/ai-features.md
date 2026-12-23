@@ -272,9 +272,12 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   before such a file is parsed every zlib stream in it is unpacked once and only counted
   (`services.document.OleCompressedData`, found by its two-byte header, read through the container): 400
   `document.partTooLarge` above 500 MB together (`MAX_PARTS_BYTES`, a crafted PPT of 600 KB refused in about a
-  second), 400 `document.tooManyParts` for more than 10,000 starts of such a stream (each costs an inflater call -
-  50 MB of nothing but zlib headers kept a thread busy for 2.5 minutes before; real files have a few thousand at
-  most, 50 MB of random data about 3,000). Before that the sizes its directory's streams declare are added up
+  second), 400 `document.tooManyParts` for more than 100,000 starts of such a stream (`MAX_STARTS`; each costs an
+  inflater call - 50 MB of nothing but zlib headers kept a thread busy for 2.5 minutes before; 50 MB of random data
+  have about 25,000). A start is a header of any window the inflater takes, not the usual 32 KB one alone, and an
+  Excel file's workbook stream is counted without its record headers - Excel cuts a drawing into records of 8 KB,
+  which POI joins before it unpacks (code review 23 December 2026: a PPT with a 16 KB window in the header and an XLS
+  with a drawing passed the guard and took the memory). Before that the sizes its directory's streams declare are added up
   (`OleCompressedData.requireOwnStreams`, also for a `.msg`): more than twice the file's length is 400
   `document.unreadable` - nothing keeps thousands of entries from naming the same sectors, POI looks for loops in one
   stream only, and such a file of 50 MB was hours of reading for the guard or gigabytes kept by POI's reader of an
@@ -292,7 +295,7 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   no line for a mail without a date, never a made-up one -, `Subject`; addresses as "Jürgen Müller
   <j.mueller@example.com>", names not encoded; an Exchange sender or recipient of an `.msg` that has only its X.500
   name is the name alone), a blank line, the text - the
-  first text part, the HTML's text when there is no plain one (tags, script and style left out, a line where a
+  first text part that is not blank, the HTML's text when there is no plain one (tags, script and style left out, a line where a
   paragraph, block, item, row or heading ends, entities decoded; every step linear in the length; parts inside parts
   are followed `MimeMail.MAX_NESTING` (20) levels deep and left out below, with the note "(the text could not be
   read)" if no text was found above - thousands of nested multiparts cost the mail library minutes and then the
@@ -315,7 +318,8 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   reads lines, a carriage return alone ending one too. An `.msg` whose text is kept as RTF alone (some archive
   exports) is not read: "(the text could not be read)" stands where it would be - reading RTF is not built until
   such files turn up. What can go wrong: a wrongly declared character set gives wrong umlauts
-  (accepted); an `.msg` that is an appointment or a contact gives whatever text it has; an S/MIME-encrypted mail (an
+  (accepted; an `.msg` not saved as Unicode is read in the code page its properties name, POI's
+  `guess7BitEncoding`); an `.msg` that is an appointment or a contact gives whatever text it has; an S/MIME-encrypted mail (an
   `.eml` of `application/pkcs7-mime`, an `.msg` of the class `IPM.Note.SMIME` without a text) has no text - 400
   `document.noText` as an empty file -, a signed mail with a readable text is read; a mail of 40 MB that is nearly all
   attachment is read (the 50 MB of a document hold for the file). A text part whose character set or transfer encoding
@@ -325,7 +329,11 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   streams of attachments never read (a PDF's) - a mail with a large PDF attached would be refused for them.
 - **Password-protected Office files** answer 400 `document.passwordProtected` - the old formats through their parser,
   DOCX, XLSX and PPTX already at the detection: an encrypted OOXML file is an OLE2 container Tika names
-  `application/x-tika-ooxml-protected`, which was a 415 "type not supported" until 21 December 2026.
+  `application/x-tika-ooxml-protected`, which was a 415 "type not supported" until 21 December 2026. Every encrypted file is
+  refused, also one with Office's default password (an Excel workbook with a protected structure): POI opens a DOC,
+  XLS or PPT encrypted so unasked, and the guard cannot count the drawings of what is encrypted (such an XLS of 620 KB
+  took the memory - code review 23 December 2026). `OleCompressedData` refuses them by their own marks - Word's flag
+  in its header, Excel's record FILEPASS, PowerPoint's token in "Current User".
 - `services.document.DocumentIndexer` embeds in the background (executor `indexing`, 2 threads): splits the text into
   chunks (recursive, 1000 characters, 100 overlap), embeds them in batches of 64 and stores them in the table
   `embedding` (langchain4j `PgVectorEmbeddingStore`, created with the model's dimension, metadata `document_id` and
@@ -386,7 +394,9 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   the allowed text type the name says (`DocumentTextExtractor.textByName`, 11 October 2026), and the document is
   parsed as that type. A text opening with "From:" or "Received:" looks like a mail (message/rfc822): since mails are
   allowed (21 December 2026) the name decides - `.eml` (or a name that says no text type) a mail, a `.txt` or `.csv`
-  the text its name says, headers included (an `.eml` named `.txt` is read as text); content that is not text keeps its type, whatever the
+  the text its name says, headers included (an `.eml` named `.txt` is read as text); Tika knows a mail by some first
+  headers only, so plain text named `.eml` is a mail too (one opening with `Authentication-Results:` or `Reply-To:`);
+  content that is not text keeps its type, whatever the
   name. A type not on the list is never parsed (415) - nor is what an allowed file carries inside (an attachment of a
   PDF, an object embedded in a DOCX): only the file itself is read (`DocumentTextExtractor.outerFileOnly`):
 
@@ -500,7 +510,7 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
   same for the chat's files. Java's TIFF reader decodes a strip (or tile) of a page whole before it takes every n-th
   pixel, and a scanner often stores a page as one strip: a TIFF page whose strip would decode to more than 128 MB
   (`DocumentImages.MAX_TIFF_STRIP_BYTES` - an A4 page at 600 dpi in colour in one strip is about 105 MB) is refused
-  before it is decoded, and a TIFF's pages are counted along its chain of page directories up to 10,000
+  before it is decoded (a strip counts with the page's rows at most - it may declare more, `RowsPerStrip` 65535), and a TIFF's pages are counted along its chain of page directories up to 10,000
   (`MAX_COUNTED_PAGES`) - Java's own count follows a chain that leads in a circle for ever. In a document such a page - or one PDFBox cannot draw at all (a broken colour space or
   image, a runtime exception in PDFBox) - is not read and keeps its own text (a warning in the log): the other pages
   are read and the document becomes ready - failing it would pay the pages read before it again on every retry, and
@@ -917,7 +927,8 @@ conversation; the client software has the same as the users.
 - **The model creates files** with the tool `create_file` (`CreateFileTool`, langchain4j tool specification: file
   name, format, content). Formats (`OutputFormat`): TXT, MD, CSV (with a byte order mark for Excel), HTML, JSON as
   written; **DOCX** and **PDF** from Markdown (`FileRenderer`: flexmark's tree written with POI - a table's cells
-  formatted like the text around them, a `<br>` a line break -, resp. HTML rendered by
+  formatted like the text around them, a `<br>` a line break; square brackets that are no link (`[x]`, `[1]`)
+  stay as written, a link is its text with the address after it -, resp. HTML rendered by
   openhtmltopdf on PDFBox 3 - Helvetica, so characters beyond Latin-1 such as emoji become "#"; nothing is loaded from
   outside the text: an image or style sheet the Markdown references - by a prompt injection an internal address or a
   file on the server - is left out, and openhtmltopdf's own log, which would name it, is off); **XLSX** from CSV

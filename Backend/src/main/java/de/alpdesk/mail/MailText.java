@@ -57,9 +57,12 @@ public final class MailText {
         return bodyFound;
     }
 
-    /** The message's text - an HTML text without its tags. Only the first one counts. */
+    /**
+     * The message's text - an HTML text without its tags. Only the first one counts; a blank one is none, so the
+     * HTML part beside an empty plain one is read.
+     */
     public void body(String body, boolean html) {
-        if (bodyFound) {
+        if (bodyFound || body.isBlank()) {
             return;
         }
         text.append('\n').append(html ? withoutTags(body) : body.strip()).append('\n');

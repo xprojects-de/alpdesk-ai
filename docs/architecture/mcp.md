@@ -839,8 +839,9 @@ call - is not built: when a module needs it.
   `ToolContext`, also for a changing call run by the user's decision) stores each file like one of `create_file`
   (`ChatFileService.createReturned`) into `ToolContext.createdFiles`: it hangs at the answer as `GENERATED`, the
   download below it, and the model is told the file was created and not to write a link to it.
-  - **Types**: only those of `ChatFileService.RETURNED_TYPES` - archives (ZIP, gzip, tar, 7z), PDF, Office and
-    OpenDocument, text, logs, CSV, Markdown, JSON, XML, YAML, and the images PNG, JPEG, GIF and BMP
+  - **Types**: only those of `ChatFileService.RETURNED_TYPES` - archives (ZIP, gzip, tar, 7z), PDF, Office (also the
+    old DOC, XLS, PPT) and OpenDocument, mails (EML, MSG), text, logs, CSV, Markdown, JSON, XML, YAML, and the images
+    PNG, JPEG, GIF, BMP and TIFF
     (`DocumentImages.IMAGES` - what ImageIO reads, no WebP). Anything else - `text/html`, `image/svg+xml` - is stored
     as `application/octet-stream`: the software is the tenant's, and the download is an attachment anyway. A name
     without an extension gets the type's (`datei.tar`, `bild.png`).

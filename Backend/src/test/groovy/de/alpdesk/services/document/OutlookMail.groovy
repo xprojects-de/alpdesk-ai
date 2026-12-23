@@ -35,6 +35,20 @@ class OutlookMail {
         out.toByteArray()
     }
 
+    /** A message not saved as Unicode: its strings in the code page (type 001E), which two properties name. */
+    static byte[] ansiMsg(int codePage, String subject, String body, int namedCodePage = codePage) {
+        def container = new POIFSFileSystem()
+        [0x001A: "IPM.Note", 0x0037: subject, 0x1000: body].each { id, value ->
+            container.root.createDocument(String.format("__substg1.0_%04X001E", id),
+                    new ByteArrayInputStream(value.getBytes("windows-" + codePage)))
+        }
+        properties(container.root, new byte[32], [(0x3FFD << 16 | LONG): namedCodePage as long, (0x3FDE << 16 | LONG): namedCodePage as long])
+        def out = new ByteArrayOutputStream()
+        container.writeFilesystem(out)
+        container.close()
+        out.toByteArray()
+    }
+
     private static void write(DirectoryEntry directory, Map mail, boolean embedded) {
         string(directory, 0x001A, mail.messageClass ?: "IPM.Note")
         if (mail.subject != null) {
