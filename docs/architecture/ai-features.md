@@ -720,7 +720,7 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
   the same, read as it comes: the chat's server-sent events (`thinking`, `delta`, `sources`, `tool`, then `done` with
   the answer as `/api/v1/chat` returns it, or `error`; between them a comment `: keep-alive` every 20 s - `ChatEvents`,
   added 18 October 2026: a quiet stream while code ran for minutes was closed by the server's idle timeout of 5
-  minutes, the answer going on unseen - the timeout is an hour since 23 December 2026, for the answers in one piece,
+  minutes, the answer going on unseen - the timeout is 20 minutes since 23 December 2026, for the answers in one piece,
   which have no keep-alive; the comment stays for the proxies in front), with a key that keeps no history stored nowhere
   (`ChatService.streamOnce`), with one that keeps it stored in its conversation (`stream`, as a user's); what is
   refused before the answer starts is a plain JSON error, so the client accepts both (decided 13 October 2026) -, and

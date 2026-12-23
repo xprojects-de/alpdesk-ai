@@ -291,7 +291,7 @@ with it: Claude Code reaches the assistant through MCP, and any model that calls
 5. **Timeouts**: an answer with reasoning and documents can take a minute or more, a chain of calls to the connected
    software several (up to `app.chat.rounds` rounds, 12); raise Claude Code's tool timeout if
    it gives up earlier: `MCP_TOOL_TIMEOUT=600000 claude` (milliseconds). The server itself keeps a quiet connection
-   for an hour (`micronaut.server.idle-timeout=60m`, set 23 December 2026: `ask_assistant` answers in one piece and
+   for 20 minutes (`micronaut.server.idle-timeout=20m`, above `app.a2a.timeout`, set 23 December 2026: `ask_assistant` answers in one piece and
    sends nothing until then - Micronaut's default of 5 minutes closed the connection of a longer answer, which went
    on unseen and billed; `IdleTimeoutSpec`). A reverse proxy in front needs a read timeout as long.
 6. **Remove**: `claude mcp remove muster-ai --scope user`. A renewed MCP key stops its old secret at once - every
