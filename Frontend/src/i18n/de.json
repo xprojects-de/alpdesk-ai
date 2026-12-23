@@ -235,6 +235,7 @@
         "scanFoundNothing": "Das Bildmodell hat im Dokument weder Text noch ein Bild gefunden",
         "tooLarge": "Ein Dokument darf höchstens {{maxMb}} MB groß sein",
         "tooManyParts": "Das Dokument hat mehr als {{max}} Teile - es kann nicht gelesen werden",
+        "pageTooMuchText": "Eine Seite des Dokuments enthält zu viel Text - höchstens {{max}} Zeichen",
         "tooMuchText": "Das Dokument enthält zu viel Text - höchstens {{max}} Zeichen",
         "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG",
         "unreadable": "Das Dokument konnte nicht gelesen werden",
@@ -2096,6 +2097,7 @@
       "none": "Jede Datei der Quelle hat ihr Dokument.",
       "failed": "Die Dateien konnten nicht geladen werden - bitte schließen Sie den Dialog und versuchen Sie es erneut.",
       "deletedByHand": "Das Dokument wurde von Hand gelöscht - es kommt zurück, wenn sich die Datei ändert",
+      "tooLargeInside": "Eine Seite oder ein Teil des Dokuments ist zu umfangreich, um gelesen zu werden",
       "typeNotSupported": "Ein Dateityp, der nicht gelesen wird",
       "unreadable": "Die Dateiablage konnte die Datei nicht lesen - sie wird bei jedem Lauf erneut versucht"
     },

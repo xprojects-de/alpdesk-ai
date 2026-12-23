@@ -221,6 +221,53 @@ class MailboxStoreSpec extends Specification {
         "an unknown transfer encoding" | "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: x-bogus"
     }
 
+    @Timeout(30)
+    def "a mail of thousands of attachments with one name is listed at once - the first thousand, mail.txt says so"() {
+        given: "anyone can send such a mail"
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        deliver(mailbox, mailWithAttachments(20_000), daysAgo(2))
+        deliver(mailbox, invoiceMail("rechnung.txt", "date: 2026-03-14"), daysAgo(1))
+        def store = checked(admin, imapStore(mailbox))
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def messages = session.list("/")
+        def files = session.list("/" + messages[0].name())
+        def text = new String(session.readWhole("/" + messages[0].name() + "/mail.txt", files.find { it.name() == "mail.txt" }.size(), 1_000_000), "UTF-8")
+        def other = session.list("/" + messages[1].name())
+        session.close()
+
+        then:
+        files.size() == 1001
+        text.contains("Der Text")
+        text.contains("Attachments: 19000 more - not read")
+        other*.name() == ["mail.txt", "rechnung.txt"]
+    }
+
+    @Timeout(30)
+    def "a forwarding mail of more than a hundred thousand parts is not parsed - mail.txt alone says so"() {
+        given:
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        deliver(mailbox, mailWithAttachments(100_001, "--grenze\r\nContent-Type: message/rfc822\r\n\r\nSubject: Innen\r\n\r\nx\r\n"), daysAgo(1))
+        def store = checked(admin, imapStore(mailbox))
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def message = session.list("/")[0].name()
+        def files = session.list("/" + message)
+        def text = new String(session.readWhole("/" + message + "/mail.txt", files[0].size(), 1_000_000), "UTF-8")
+        session.close()
+
+        then:
+        files*.name() == ["mail.txt"]
+        text.contains("Subject: Viele")
+        text.contains("Attachments: more than 100000 parts - not read")
+    }
+
     def "a mail whose plain text cannot be read gives its HTML text instead"() {
         given:
         def mailbox = account()
@@ -504,6 +551,14 @@ class MailboxStoreSpec extends Specification {
                       "--grenze", "Content-Type: text/plain; charset=UTF-8",
                       "Content-Disposition: attachment; filename=\"beleg.txt\"", "", "date: 2026-03-20", "--grenze--",
                       ""].join("\r\n")
+        new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes("UTF-8")))
+    }
+
+    private static MimeMessage mailWithAttachments(int count, String first = "") {
+        String part = "--grenze\r\nContent-Disposition: attachment; filename=\"a.txt\"\r\n\r\nx\r\n"
+        String raw = "From: irgendwer@example.com\r\nSubject: Viele\r\nMIME-Version: 1.0\r\n" +
+                "Content-Type: multipart/mixed; boundary=\"grenze\"\r\n\r\n--grenze\r\n\r\nDer Text\r\n" +
+                first + part * count + "--grenze--\r\n"
         new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes("UTF-8")))
     }
 

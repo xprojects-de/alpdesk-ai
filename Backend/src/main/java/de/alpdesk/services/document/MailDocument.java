@@ -50,7 +50,6 @@ final class MailDocument {
     private static final Set<String> ENCRYPTED = Set.of("application/pkcs7-mime", "application/x-pkcs7-mime");
     /** Outlook's message class of an S/MIME mail - an encrypted one, or a signed one whose text is in its attachment. */
     private static final String SMIME_CLASS = "ipm.note.smime";
-    static final int MAX_BOUNDARY_LINES = 100_000;
     private static final int TO = 1;
     private static final int CC = 2;
 
@@ -67,7 +66,9 @@ final class MailDocument {
      * copied nor decoded to be named.
      */
     private static String eml(byte[] content) throws MessagingException, IOException {
-        requireFewParts(content);
+        if (MimeMail.hasTooManyParts(content)) {
+            throw DocumentTextExtractor.tooManyParts(MimeMail.MAX_BOUNDARY_LINES);
+        }
         MimeMessage message = new MimeMessage(Session.getInstance(new Properties()), new SharedByteArrayInputStream(content));
         if (isAnyOf(message, ENCRYPTED)) {
             return "";
@@ -80,23 +81,6 @@ final class MailDocument {
         });
         text.attachmentsNotRead(attachments);
         return text.text().strip();
-    }
-
-    /**
-     * The mail library reads every part of a multipart at once and keeps about 300 bytes for each, however empty: a
-     * mail of 50 MB made of nothing but boundary lines would take gigabytes. The lines that may be one - they start
-     * with "--" - are counted before anything is parsed; a real mail has a few hundred at most. A line ends as the
-     * mail library reads it: with a line feed or with a carriage return alone.
-     */
-    private static void requireFewParts(byte[] content) {
-        int lines = 0;
-        for (int i = 0; i < content.length - 1; i++) {
-            boolean lineStart = i == 0 || content[i - 1] == '\n' || content[i - 1] == '\r';
-            if (lineStart && content[i] == '-' && content[i + 1] == '-' && ++lines > MAX_BOUNDARY_LINES) {
-                throw ServiceException.badRequest("document.tooManyParts", "The document has more than "
-                        + MAX_BOUNDARY_LINES + " parts", Map.of("max", String.valueOf(MAX_BOUNDARY_LINES)));
-            }
-        }
     }
 
     private static boolean isAnyOf(Part part, Set<String> types) throws MessagingException {

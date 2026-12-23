@@ -251,6 +251,18 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   `NoClassDefFoundError` - an error nothing caught, which ended a knowledge source's run at that file every time. For
   the same reason `DocumentTextExtractor` turns a parser's `LinkageError` or `StackOverflowError` into
   `document.unreadable`: what a file's content causes in a parser is the file's fault, never the run's.
+  Already **telling an Office file's type** opens it, and POI holds the parts describing it in memory whole - the
+  list of content types, the relationships, the core properties: 150 KB made for it took a gigabyte. So before the
+  detection these are counted: 400 `document.partTooLarge` above 20 MB together (`MAX_DESCRIPTION_BYTES`), 400
+  `document.tooManyParts` above 500,000 tags; the core properties are found by their content type like POI finds them,
+  the file chooses the name. Whatever opens as an archive is counted: POI skips bytes in front of one.
+  A **PDF**'s pages are read once and only counted before it is parsed (`services.document.PdfContent`), and Tika
+  parses a document that counts too (a form's data, the metadata): 400 `document.partTooLarge` for a stream that unpacks
+  to more than 50 MB for the text - an image or an attached file never is unpacked, so none is refused for its size -,
+  `document.pageTooMuchText` for a page showing more than 500,000 characters, also through a form drawn over and over,
+  `document.tooMuchText` above the text's limit: PDFBox keeps an object for each, and a PDF of 1 KB took a gigabyte
+  (security review 23 December 2026). Left open on purpose: a PDF built for it out of millions of empty objects or by
+  repeating a large stream still costs much memory or time - closing each such way made the check larger than its use.
 - **The old binary Office formats** (DOC, XLS, PPT - 21 December 2026) are OLE2 containers, no ZIP archives: their
   text is bounded by the 50 MB of the file and the text's limit, and what POI reads into memory record by record by
   its own per-record limits (at most 200 MB for one allocation, most far lower; POI's global `IOUtils` override is

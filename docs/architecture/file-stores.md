@@ -285,6 +285,10 @@ knowledge sources read it without a line changed in them; most of roadmap point 
   attachments are files, its headers and text go into `mail.txt` below "--- Forwarded message ---"; such a mail is
   fetched whole once and parsed locally (a nested message's parts fetched one by one came back empty from GreenMail),
   every other mail is listed from its structure without downloading it. Two attachments of one name: "name (2).pdf".
+  A mail's first 1,000 attachments are files (`MAX_ATTACHMENTS`), `mail.txt` says how many more there are: anyone can
+  send a mail of a megabyte with 50,000 of one name, which held one of the two threads all tenants' runs share for
+  48 seconds, every run anew (security review 23 December 2026). A mail forwarding another with more than 100,000
+  boundary lines is not parsed: `mail.txt` alone, with the header block and a line saying so.
   An attachment's listed size is the server's (encoded) - only to see a change; it is read when asked for, the session
   keeping the one message and file last read.
 - **Never written**: `write` answers `fileStore.notWritable`; the switch "Aufgaben dürfen hier schreiben" is refused for

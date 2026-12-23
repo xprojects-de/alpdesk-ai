@@ -42,6 +42,7 @@ public final class MimeMail {
      * three or four (mixed, alternative, related; the same again in a forwarded message).
      */
     static final int MAX_NESTING = 20;
+    public static final int MAX_BOUNDARY_LINES = 100_000;
     /** A file name in a Content-Disposition header the mail library refuses - written without quotes, with a space. */
     private static final Pattern FILE_NAME = Pattern.compile("filename\\s*=\\s*(\"([^\"]*)\"|[^;]*)", Pattern.CASE_INSENSITIVE);
 
@@ -67,6 +68,30 @@ public final class MimeMail {
         mail.collect(message, false, 0, 0);
         mail.text.noteUnreadable();
         return mail.text;
+    }
+
+    /** The message's header block alone - of one too large to be parsed. */
+    public static MailText headerOnly(Message message) throws MessagingException {
+        MimeMail mail = new MimeMail((part, name) -> { }, false);
+        mail.header(message);
+        return mail.text;
+    }
+
+    /**
+     * The mail library reads every part of a multipart at once and keeps about 300 bytes for each, however empty: a
+     * mail of 50 MB made of nothing but boundary lines would take gigabytes. The lines that may be one - they start
+     * with "--" - are counted before anything is parsed; a real mail has a few hundred at most. A line ends as the
+     * mail library reads it: with a line feed or with a carriage return alone.
+     */
+    public static boolean hasTooManyParts(byte[] content) {
+        int lines = 0;
+        for (int i = 0; i < content.length - 1; i++) {
+            boolean lineStart = i == 0 || content[i - 1] == '\n' || content[i - 1] == '\r';
+            if (lineStart && content[i] == '-' && content[i + 1] == '-' && ++lines > MAX_BOUNDARY_LINES) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** When the message was received - or sent, for one no server has received (an .eml); 1970 without either. */

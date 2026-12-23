@@ -119,7 +119,8 @@ export function overlappingSource(
 /**
  * The translation key of why a source's file has no document: the refusal's code, or null - its document was deleted by
  * hand. A type not read gets a text of its own: the upload's names the detected type, which the source does not keep. So
- * does a file the store could not read: the code's own text needs the path as a parameter, the list has none.
+ * does a file the store could not read: the code's own text needs the path as a parameter, the list has none - and a
+ * document too large inside, whose limit depends on the part.
  */
 export function sourceFileReason(reason: string | null): string {
     if (reason === null) {
@@ -130,6 +131,9 @@ export function sourceFileReason(reason: string | null): string {
     }
     if (reason === "document.typeNotSupported") {
         return "knowledgeSources.files.typeNotSupported";
+    }
+    if (["document.partTooLarge", "document.tooManyParts", "document.pageTooMuchText"].includes(reason)) {
+        return "knowledgeSources.files.tooLargeInside";
     }
     return "errors.backend." + reason;
 }

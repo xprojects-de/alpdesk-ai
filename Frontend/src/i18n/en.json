@@ -235,6 +235,7 @@
         "scanFoundNothing": "The image model found no text or picture in the document",
         "tooLarge": "A document may have at most {{maxMb}} MB",
         "tooManyParts": "The document has more than {{max}} parts - it cannot be read",
+        "pageTooMuchText": "A page of the document has too much text - at most {{max}} characters",
         "tooMuchText": "The document has too much text - at most {{max}} characters",
         "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG",
         "unreadable": "The document could not be read",
@@ -2096,6 +2097,7 @@
       "none": "Every file of the source has its document.",
       "failed": "The files could not be loaded - please close the dialog and try again.",
       "deletedByHand": "Its document was deleted by hand - comes back when the file changes",
+      "tooLargeInside": "A page or a part of the document is too large to be read",
       "typeNotSupported": "A file type that is not read",
       "unreadable": "The file store could not read it - tried again at every run"
     },

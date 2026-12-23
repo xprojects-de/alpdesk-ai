@@ -20,8 +20,10 @@ import jakarta.mail.UIDFolder;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.search.ComparisonTerm;
 import jakarta.mail.search.ReceivedDateTerm;
+import jakarta.mail.util.SharedByteArrayInputStream;
 
 import javax.net.ssl.SSLException;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
@@ -38,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A mailbox read as a store (docs/architecture/file-stores.md "Mailbox"): IMAP through Angus Mail, the folder opened read
@@ -54,6 +57,11 @@ public class MailboxStoreClient {
     static final String MAIL_TEXT = "mail.txt";
     private static final int CONNECT_TIMEOUT = 15_000;
     private static final int READ_TIMEOUT = 60_000;
+    /**
+     * The attachments of a mail listed as files - anyone can send one of a megabyte with 50,000, which held up every
+     * tenant's runs. mail.txt says how many are left out.
+     */
+    static final int MAX_ATTACHMENTS = 1000;
     /** The names a check shows. */
     private static final int CHECK_NAMES = 50;
 
@@ -268,16 +276,36 @@ public class MailboxStoreClient {
             if (message == null) {
                 throw notFound("/" + messageName);
             }
+            boolean tooManyParts = false;
             if (forwardsMessage(message)) {
                 // a forwarded message is read from one copy of the whole mail, parsed here: a server's answers for the
                 // parts of a nested message, fetched one by one, were seen empty (GreenMail, 4 November 2026). Only
                 // such mails are fetched whole - the others are listed from their structure, nothing downloaded.
-                message = new MimeMessage((MimeMessage) message);
+                ByteArrayOutputStream fetched = new ByteArrayOutputStream();
+                message.writeTo(fetched);
+                byte[] whole = fetched.toByteArray();
+                tooManyParts = MimeMail.hasTooManyParts(whole);
+                if (!tooManyParts) {
+                    message = new MimeMessage((Session) null, new SharedByteArrayInputStream(whole));
+                }
             }
             Instant received = MimeMail.received(message);
             Map<String, Attachment> files = new LinkedHashMap<>();
-            MailText text = MimeMail.read(message, true, (part, name) -> files.put(unique(files, fileName(name)),
-                    new Attachment(part, null, Math.max(0, part.getSize()), received)));
+            AtomicInteger leftOut = new AtomicInteger();
+            MailText text = tooManyParts ? MimeMail.headerOnly(message) : MimeMail.read(message, true, (part, name) -> {
+                if (files.size() == MAX_ATTACHMENTS) {
+                    leftOut.incrementAndGet();
+                    return;
+                }
+                files.put(unique(files, fileName(name)),
+                        new Attachment(part, null, Math.max(0, part.getSize()), received));
+            });
+            if (tooManyParts) {
+                text.attachmentsNotRead(List.of("more than " + MimeMail.MAX_BOUNDARY_LINES + " parts"));
+            }
+            if (leftOut.get() > 0) {
+                text.attachmentsNotRead(List.of(leftOut + " more"));
+            }
             byte[] mailText = text.text().getBytes(StandardCharsets.UTF_8);
             files.put(MAIL_TEXT, new Attachment(null, mailText, mailText.length, received));
             currentUid = uid;

@@ -98,6 +98,12 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - Three kinds of files that cost far more than their size are refused before they are read: an old Office file or
   Outlook message whose parts all point at the same data, a mail made of more than 100,000 empty parts, and a
   `list_documents` filter of more than 200 characters.
+- Small Office files and PDFs that unpack into far more than their size are refused before they are read; one of a few
+  kilobytes could end the application for every tenant. New limits no real document should reach: a PDF page may show
+  500,000 characters, and a part of a PDF needed for its text may unpack to 50 MB.
+- A mail with thousands of attachments no longer holds up the knowledge sources and tasks of every tenant: of a
+  mailbox's mail the first 1,000 attachments are read, `mail.txt` says how many more there are.
+- An answer can no longer lay its text over the page, for example over what a changing tool call is about to do.
 - The key of a connected A2A agent holding an invisible or special sign (copied along from a web page, say) was
   written to the log, the page "Application log" and the daily report. Such a key is refused now; one already stored
   has to be entered again. If the log shows "invalid header value", renew that key at the agent.

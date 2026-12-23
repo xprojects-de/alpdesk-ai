@@ -4,9 +4,12 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import de.alpdesk.mail.MimeMail
 import de.alpdesk.services.common.ServiceException
 import io.micronaut.http.HttpStatus
 import org.apache.pdfbox.Loader
+import org.apache.pdfbox.cos.COSDictionary
+import org.apache.pdfbox.cos.COSName
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDDocumentNameDictionary
 import org.apache.pdfbox.pdmodel.PDEmbeddedFilesNameTreeNode
@@ -14,6 +17,13 @@ import org.apache.pdfbox.pdmodel.common.filespecification.PDComplexFileSpecifica
 import org.apache.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
+import org.apache.pdfbox.pdmodel.PDResources
+import org.apache.pdfbox.pdmodel.common.PDRectangle
+import org.apache.pdfbox.pdmodel.common.PDStream
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import org.apache.pdfbox.pdmodel.graphics.PDXObject
+import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject
 import org.apache.pdfbox.pdmodel.font.PDType1Font
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import org.apache.poi.poifs.crypt.EncryptionInfo
@@ -24,7 +34,9 @@ import org.slf4j.LoggerFactory
 import spock.lang.Specification
 
 import java.time.Instant
+import java.util.zip.DeflaterOutputStream
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** Only the agreed file types are read - recognised by their content, not their name. */
@@ -180,6 +192,142 @@ class DocumentTextExtractorSpec extends Specification {
         def e = thrown(ServiceException)
         e.code() == "document.tooManyParts"
         e.params() == [max: "10000"]
+    }
+
+    def "an Office file whose #part unpacks into more than its limit is refused before its type is detected"() {
+        when: "detecting opens the file and holds these parts in memory whole"
+        extractor.detect("info.docx", blownUp(docx("Die Werkstatt ist offen."), part, newName))
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.partTooLarge"
+        e.params() == [max: "20"]
+
+        where:
+        part                           | newName
+        "[Content_Types].xml"          | part
+        "_rels/.rels"                  | part
+        "docProps/core.xml"            | part
+        // found by its content type - the file chooses the name
+        "docProps/core.xml"            | "word/any.xml"
+    }
+
+    def "an Office file is counted also with a byte in front, which its reader skips"() {
+        given:
+        def shifted = new ByteArrayOutputStream()
+        shifted.write(0)
+        shifted.write(blownUp(docx("Offen."), "docProps/core.xml", "docProps/core.xml"))
+
+        when:
+        extractor.detect("info.docx", shifted.toByteArray())
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.partTooLarge"
+    }
+
+    def "an Office file whose description is made of small tags is refused - each costs far more than its size"() {
+        when:
+        extractor.detect("info.docx", blownUp(docx("Offen."), "docProps/core.xml", "docProps/core.xml", "--><a/><!--" * 260_000))
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.tooManyParts"
+        e.params() == [max: "500000"]
+    }
+
+    def "a ZIP archive with a large file is still no document, not too large a one"() {
+        expect:
+        extractor.detect("a.zip", blownUp(zip(), "inhalt.txt", "inhalt.txt")) == "application/zip"
+    }
+
+    def "a PDF of a few kilobytes whose page shows more characters than any real one is refused before it is parsed: #kind"() {
+        when: "the parser would keep an object for each of them"
+        extractor.text("plan.pdf", "application/pdf", content)
+
+        then:
+        content.length < 100 * 1024
+        def e = thrown(ServiceException)
+        e.code() == "document.pageTooMuchText"
+        e.params() == [max: "500000"]
+
+        where:
+        kind                         | content
+        "one long text"              | pdfOf("BT /F1 12 Tf (" + "a" * 500_001 + ") Tj ET", "")
+        "a form drawn over and over" | pdfOf("/X1 Do " * 501, "BT /F1 12 Tf (" + "a" * 1000 + ") Tj ET")
+    }
+
+    def "a PDF of a few kilobytes whose #kind unpacks into more than its limit is refused before it is parsed"() {
+        when:
+        extractor.text("plan.pdf", "application/pdf", content)
+
+        then:
+        content.length < 100 * 1024
+        def e = thrown(ServiceException)
+        e.code() == "document.partTooLarge"
+        e.params() == [max: "50"]
+
+        where:
+        kind   | content
+        "page" | pdfOf("(" + "a" * (51 * 1024 * 1024) + ") n", "")
+        "form" | pdfOf("/X1 Do", "(" + "a" * (51 * 1024 * 1024) + ") n")
+        // unpacked by the parser as soon as the PDF is opened, before any page is known
+        "list of packed objects" | pdfWithPackedCatalog(51 * 1024 * 1024)
+    }
+
+    def "a PDF is refused by what its text costs: #kind"() {
+        when:
+        extractor.text("plan.pdf", "application/pdf", content)
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == code
+        e.params() == [max: max]
+
+        where:
+        kind                               | content                                                         || code                    | max
+        "many full pages of one content"   | pdfOfPages(45, "BT /F1 12 Tf (" + "a" * 450_000 + ") Tj ET")    || "document.tooMuchText"  | "20000000"
+        "a form's data"                    | plainPdf(false, "/AcroForm<</Fields[]/XFA 7 0 R>>", 60)        || "document.partTooLarge" | "50"
+        "metadata"                         | plainPdf(false, "/Metadata 7 0 R", 60)                         || "document.partTooLarge" | "50"
+        "an encrypted page"                | encrypted(pdfOf("(" + "a" * (51 * 1024 * 1024) + ") n", ""))    || "document.partTooLarge" | "50"
+    }
+
+    def "a PDF is read whatever it says or holds beside its text: #kind"() {
+        expect:
+        extractor.text("plan.pdf", "application/pdf", content).contains("offen")
+
+        where:
+        kind                              | content
+        "two billion pages"               | replaced(plainPdf(), "/Count 1", "/Count 2000000000")
+        "a length missing in its table"   | plainPdf(true)
+        "a large attachment"              | pdfWithAttachment("Die Werkstatt ist offen.", new byte[60 * 1024 * 1024])
+        "a large image"                   | pdfWithImage(210 * 1024 * 1024)
+    }
+
+    def "a PDF broken at byte #position is read or refused with a 400 - never an error of the server"() {
+        given:
+        def content = pdf("Die Werkstatt ist offen.")
+        Arrays.fill(content, position, Math.min(position + 40, content.length), (byte) 0x3C)
+
+        when:
+        def refused = null
+        try {
+            extractor.text("info.pdf", "application/pdf", content)
+        } catch (ServiceException e) {
+            refused = e
+        }
+
+        then:
+        refused == null || refused.status() == HttpStatus.BAD_REQUEST
+
+        where:
+        position << (10..<pdf("Die Werkstatt ist offen.").length).step(40)
+    }
+
+    def "a PDF with a full page and a form is read as before"() {
+        expect:
+        extractor.text("plan.pdf", "application/pdf", pdfOf("BT /F1 12 Tf (" + "a" * 10_000 + ") Tj ET /X1 Do",
+                "BT /F1 12 Tf (Musterfirma) Tj ET")).contains("Musterfirma")
     }
 
     def "an old Word file is read - its German text and its table"() {
@@ -459,6 +607,128 @@ class DocumentTextExtractorSpec extends Specification {
             zip.write(bytes(text))
             zip.closeEntry()
         }
+        out.toByteArray()
+    }
+
+    /** The archive with 21 MB of comment (blanks in a text) at the end of one of its parts, which may get another name. */
+    private static byte[] blownUp(byte[] archive, String part, String newName,
+                                  String comment = " " * (21 * 1024 * 1024)) {
+        def out = new ByteArrayOutputStream()
+        def source = new ZipInputStream(new ByteArrayInputStream(archive))
+        new ZipOutputStream(out).withCloseable { zip ->
+            for (def entry = source.nextEntry; entry != null; entry = source.nextEntry) {
+                def text = new String(source.readAllBytes(), "UTF-8")
+                zip.putNextEntry(new ZipEntry(entry.name == part ? newName : entry.name))
+                zip.write(bytes(text.replace("/" + part, "/" + newName)))
+                if (entry.name == part) {
+                    zip.write(bytes("<!--" + comment + "-->"))
+                }
+            }
+        }
+        out.toByteArray()
+    }
+
+    /** A PDF of one page with this content, a font F1 and a form X1 - both compressed. */
+    private static byte[] pdfOf(String pageContent, String formContent) {
+        def document = new PDDocument()
+        def font = new PDType1Font(Standard14Fonts.FontName.HELVETICA)
+        def form = new PDFormXObject(new PDStream(document, new ByteArrayInputStream(bytes(formContent)), COSName.FLATE_DECODE))
+        form.setBBox(new PDRectangle(600, 800))
+        form.setResources(new PDResources())
+        form.resources.put(COSName.getPDFName("F1"), font)
+        def page = new PDPage()
+        page.setResources(new PDResources())
+        page.resources.put(COSName.getPDFName("F1"), font)
+        page.resources.put(COSName.getPDFName("X1"), form)
+        page.setContents(new PDStream(document, new ByteArrayInputStream(bytes(pageContent)), COSName.FLATE_DECODE))
+        document.addPage(page)
+        def out = new ByteArrayOutputStream()
+        document.save(out)
+        document.close()
+        out.toByteArray()
+    }
+
+    private static byte[] pdfOfPages(int count, String content) {
+        def document = Loader.loadPDF(pdfOf(content, ""))
+        def page = document.getPage(0)
+        (count - 1).times { document.addPage(new PDPage(new COSDictionary(page.COSObject))) }
+        saved(document)
+    }
+
+    private static byte[] encrypted(byte[] pdf) {
+        def document = Loader.loadPDF(pdf)
+        document.protect(new StandardProtectionPolicy("owner", "", new AccessPermission()))
+        saved(document)
+    }
+
+    private static byte[] pdfWithImage(int size) {
+        def document = Loader.loadPDF(pdf("Die Werkstatt ist offen."))
+        def image = new PDStream(document, new ByteArrayInputStream(new byte[size]), COSName.FLATE_DECODE)
+        image.COSObject.setItem(COSName.SUBTYPE, COSName.IMAGE)
+        document.getPage(0).resources.put(COSName.getPDFName("I1"), PDXObject.createXObject(image.COSObject, null))
+        saved(document)
+    }
+
+    private static byte[] saved(PDDocument document) {
+        def out = new ByteArrayOutputStream()
+        document.save(out)
+        document.close()
+        out.toByteArray()
+    }
+
+    /** A PDF written by hand - its content's length a sixth object, left out of the table when asked. */
+    private static byte[] plainPdf(boolean lengthMissing = false, String catalog = "", int extraMb = 0) {
+        String text = "BT /F1 12 Tf (Die Werkstatt ist offen.) Tj ET"
+        def objects = ["<</Type/Catalog/Pages 2 0 R${catalog}>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+                       "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+                       "<</Length 6 0 R>>\nstream\n${text}\nendstream", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+                       "${text.length()}"]
+        if (extraMb > 0) {
+            def packed = new ByteArrayOutputStream()
+            new DeflaterOutputStream(packed).withCloseable { it.write(new byte[extraMb * 1024 * 1024]) }
+            objects << "<</Subtype/Image/Filter/FlateDecode/Length ${packed.size()}>>\nstream\n${packed.toString('ISO-8859-1')}\nendstream"
+        }
+        def out = new StringBuilder("%PDF-1.7\n")
+        def table = new StringBuilder("xref\n0 1\n0000000000 65535 f \n")
+        objects.eachWithIndex { object, i ->
+            if (i != 5 || !lengthMissing) {
+                table << "${i + 1} 1\n${String.format('%010d', out.length())} 00000 n \n"
+            }
+            out << "${i + 1} 0 obj\n${object}\nendobj\n"
+        }
+        int start = out.length()
+        "${out}${table}trailer<</Root 1 0 R/Size 8>>\nstartxref\n${start}\n%%EOF".getBytes("ISO-8859-1")
+    }
+
+    private static byte[] replaced(byte[] content, String from, String to) {
+        new String(content, "ISO-8859-1").replace(from, to).getBytes("ISO-8859-1")
+    }
+
+    /** A PDF whose catalog is packed into an object stream together with a text of this length (PDF 1.5). */
+    private static byte[] pdfWithPackedCatalog(int textLength) {
+        String catalog = "<</Type/Catalog/Pages 2 0 R>>"
+        String pages = "<</Type/Pages/Kids[]/Count 0>>"
+        String offsets = "1 0 2 ${catalog.length()} 5 ${catalog.length() + pages.length()} "
+        def packed = new ByteArrayOutputStream()
+        new DeflaterOutputStream(packed).withCloseable { it.write(bytes(offsets + catalog + pages + "(" + "a" * textLength + ")")) }
+        def out = new ByteArrayOutputStream()
+        out.write(bytes("%PDF-1.7\n"))
+        int objectStream = out.size()
+        out.write(bytes("3 0 obj\n<</Type/ObjStm/N 3/First ${offsets.length()}/Filter/FlateDecode/Length ${packed.size()}>>\nstream\n"))
+        out.write(packed.toByteArray())
+        out.write(bytes("\nendstream\nendobj\n"))
+        int table = out.size()
+        def entries = new ByteArrayOutputStream()
+        new DataOutputStream(entries).withCloseable { data ->
+            [[0, 0, 255], [2, 3, 0], [2, 3, 1], [1, objectStream, 0], [1, table, 0], [2, 3, 2]].each { type, position, index ->
+                data.writeByte(type as int)
+                data.writeInt(position as int)
+                data.writeByte(index as int)
+            }
+        }
+        out.write(bytes("4 0 obj\n<</Type/XRef/Size 6/W[1 4 1]/Root 1 0 R/Length ${entries.size()}>>\nstream\n"))
+        out.write(entries.toByteArray())
+        out.write(bytes("\nendstream\nendobj\nstartxref\n${table}\n%%EOF"))
         out.toByteArray()
     }
 
@@ -829,7 +1099,7 @@ class DocumentTextExtractorSpec extends Specification {
         given:
         def mail = new StringBuilder("From: anna@musterfirma.example.com\r\nSubject: Viele\r\nMIME-Version: 1.0\r\n"
                 + "Content-Type: multipart/mixed; boundary=b\r\n\r\n")
-        (MailDocument.MAX_BOUNDARY_LINES + 1).times { mail << "--b\r\n\r\n" }
+        (MimeMail.MAX_BOUNDARY_LINES + 1).times { mail << "--b\r\n\r\n" }
 
         when:
         extractor.text("viele.eml", "message/rfc822", mail.toString().bytes)
@@ -844,7 +1114,7 @@ class DocumentTextExtractorSpec extends Specification {
         given:
         def mail = new StringBuilder("From: anna@musterfirma.example.com\rSubject: Viele\rMIME-Version: 1.0\r"
                 + "Content-Type: multipart/mixed; boundary=b\r\r")
-        (MailDocument.MAX_BOUNDARY_LINES + 1).times { mail << "--b\r\r" }
+        (MimeMail.MAX_BOUNDARY_LINES + 1).times { mail << "--b\r\r" }
 
         when:
         extractor.text("viele.eml", "message/rfc822", mail.toString().bytes)

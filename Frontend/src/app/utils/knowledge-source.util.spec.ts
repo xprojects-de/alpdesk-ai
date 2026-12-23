@@ -156,6 +156,9 @@ describe("sourceFileReason", () => {
     it("names a file deleted by hand, a type not read, and every other refusal by its code", () => {
         expect(sourceFileReason(null)).toBe("knowledgeSources.files.deletedByHand");
         expect(sourceFileReason("document.typeNotSupported")).toBe("knowledgeSources.files.typeNotSupported");
+        expect(sourceFileReason("document.pageTooMuchText")).toBe("knowledgeSources.files.tooLargeInside");
+        expect(sourceFileReason("document.partTooLarge")).toBe("knowledgeSources.files.tooLargeInside");
+        expect(sourceFileReason("document.tooManyParts")).toBe("knowledgeSources.files.tooLargeInside");
         expect(sourceFileReason("document.empty")).toBe("errors.backend.document.empty");
         expect(sourceFileReason("source.pathTooLong")).toBe("errors.backend.source.pathTooLong");
         expect(sourceFileReason("fileStore.readFailed")).toBe("knowledgeSources.files.unreadable");

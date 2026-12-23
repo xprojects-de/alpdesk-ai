@@ -250,7 +250,12 @@ public final class DocumentImages {
         try (PDDocument document = Loader.loadPDF(pdf)) {
             PDFTextStripper stripper = new PDFTextStripper();
             List<String> pages = new ArrayList<>();
-            for (int page = 1; page <= document.getNumberOfPages(); page++) {
+            // The pages there are - the number a PDF gives for them may be anything.
+            int count = 0;
+            for (PDPage ignored : document.getPages()) {
+                count++;
+            }
+            for (int page = 1; page <= count; page++) {
                 stripper.setStartPage(page);
                 stripper.setEndPage(page);
                 pages.add(stripper.getText(document).strip());

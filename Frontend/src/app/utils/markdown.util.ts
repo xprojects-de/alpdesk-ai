@@ -25,6 +25,9 @@ const markdown = new Marked({
 /** The class of a code block's copy control, which the chat listens for. */
 export const COPY_CODE_CLASS = "code-copy";
 
+/** The classes of codeBlock and highlight.js - every other one comes from the text itself (removeUnsafeContent). */
+const OWN_CLASS = /^(code-(block|head|lang|copy)|hljs(-[\w-]+)?|language-[\w-]+|\w+_)$/;
+
 /** The texts of a code block's copy control, in the user's language. */
 export interface CopyCodeLabels {
     /** The control's text. */
@@ -98,12 +101,19 @@ function finished(html: string, copyLabels: CopyCodeLabels): string {
  * the company's data to a third party. An image keeps its alternative text. The sanitizer keeps all of these.
  * A raw HTML link other than a web or mail link stays its text, like a Markdown one: the sanitizer keeps every scheme
  * but "javascript:", so hidden instructions could make the model offer a click into a program of the computer.
+ * Of the classes only the code blocks' own stay: with one of the app's, a text could lay itself over the page - over
+ * what a changing tool call is about to do, while the user decides on it. A dialog element does so by itself: only its
+ * content stays.
  */
 function removeUnsafeContent(body: HTMLElement): void {
     body.querySelectorAll(LOADING_ELEMENTS).forEach(element => element.replaceWith(element.getAttribute("alt") ?? ""));
     for (const attribute of LOADING_ATTRIBUTES) {
         body.querySelectorAll(`[${attribute}]`).forEach(element => element.removeAttribute(attribute));
     }
+    body.querySelectorAll("dialog").forEach(dialog => dialog.replaceWith(...Array.from(dialog.childNodes)));
+    body.querySelectorAll("[class]").forEach(element => {
+        element.classList.remove(...Array.from(element.classList).filter(name => !OWN_CLASS.test(name)));
+    });
     body.querySelectorAll("a[href]").forEach(link => {
         if (!/^\s*(https?:|mailto:)/i.test(link.getAttribute("href") ?? "")) {
             link.replaceWith(...Array.from(link.childNodes));
