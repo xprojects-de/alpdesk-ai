@@ -34,7 +34,7 @@ public class WebMcpTools {
             {
               "type": "object",
               "properties": {
-                "query": {"type": "string", "description": "What to look for, as on a search engine, e.g. \\"Mindestlohn Deutschland 2026\\". Only the public topic - never names, numbers or details from the company's documents or files"}
+                "query": {"type": "string", "description": "The search query, as typed into a search engine: a few key words or a short question, e.g. \\"current base interest rate\\". Only the public topic - never names, numbers or details from the company's documents or files"}
               },
               "required": ["query"]
             }""";
