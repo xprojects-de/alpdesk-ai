@@ -2693,7 +2693,6 @@
     "tasks": "Tasks",
     "noTasks": "no task",
     "webSearch": "Web search",
-    "webSearchHint": "The assistant may search the web for questions with this key - only after the documents, at most three times per answer.",
     "keepsHistory": "Keep history",
     "keepsHistoryHint": "On: questions and answers are kept as conversations. Off: every question is answered on its own, nothing but the usage is stored.",
     "create": "Create",
@@ -2703,7 +2702,8 @@
       "namePlaceholder": "e.g. ERP production",
       "areasHint": "What the client software finds besides the company knowledge, and where it may send documents.",
       "softwareHint": "The assistant may use its reading tools for questions with this key.",
-      "tasksHint": "The client software may start and read these tasks through /api/v1/tasks."
+      "tasksHint": "The client software may start and read these tasks through /api/v1/tasks.",
+      "webSearchHint": "The assistant may search the web for questions with this key - only after the documents, at most three times per answer."
     },
     "mcp": {
       "createTitle": "New MCP key",
@@ -2711,7 +2711,8 @@
       "namePlaceholder": "e.g. development, management",
       "areasHint": "What Claude, Cowork or Copilot finds with this key besides the company knowledge.",
       "softwareHint": "The assistant uses its reading tools; with \"Directly to MCP clients\" on, Claude calls them itself too.",
-      "tasksHint": "An MCP client with this key may list, start and read these tasks."
+      "tasksHint": "An MCP client with this key may list, start and read these tasks.",
+      "webSearchHint": "The assistant may search the web for questions with this key - only after the documents, at most three times per answer. MCP clients also get the tool web_search: the client's own model searches the web itself, as often as it wants - every search is billed."
     },
     "description": "What this key knows",
     "descriptionHint": "Sent to every client using this key (e.g. a general chat) - say what the released knowledge covers. At most 500 characters. With A2A it is the description of the agent card, too.",

@@ -1265,7 +1265,8 @@ providers' own search, SearXNG, Brave, ...) and why they were dropped are in doc
   through one of its groups with `web_search` (`user_group.web_search`, under the WAM rule of the groups - a tenant
   admin too only through a group), the client software through its API key (`tenant_api_key.web_search`), the MCP
   server through the MCP key it is asked with (`tenant_mcp_key.web_search`, kept when the key is renewed;
-  `.../mcp-keys`). A scheduled task is not asked here: its text is its switch - `web: true` on a prompt step with
+  `.../mcp-keys`) - such a key's MCP client is also offered the search itself, as the MCP server's tool `web_search`
+  ([mcp.md](mcp.md) "Searching the web"). A scheduled task is not asked here: its text is its switch - `web: true` on a prompt step with
   `assistant: true`, which `PromptStep` sets itself (tasks.md), never otherwise. A model that cannot call tools gets no
   web search. The
   switches show only where the tenant has the catalog entry (`components/shared/tenant-web-search.ts`, as the image
@@ -1299,6 +1300,9 @@ providers' own search, SearXNG, Brave, ...) and why they were dropped are in doc
   answered and so the web was not searched (as decided). In 2 answers Haiku called `web_search` first: the tool's
   refusal made it search the documents, then the web - the enforcement is needed. The sources list every page found,
   not only the cited ones, like the documents' sources.
+- **One search** is `services.tools.TenantWebSearch` - the tenant's entry and key, the query cut, Tavily, the usage,
+  the pages as text: the chat's `WebSearchTool` adds the rules of an answer (who may, the documents first, three at
+  most, the sources), the MCP server's `web_search` none of them (decided 23 December 2026, mcp.md).
 - Tests: `controller/chat/WebSearchSpec` (switches, documents first, no entry or key, global key billed, the answer
   sources' rules, API key and MCP server, the catalog's rule, at most three, cut pages, failures),
   `services/tools/TavilySearchSpec`.

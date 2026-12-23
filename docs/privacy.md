@@ -127,6 +127,10 @@ Every model call sends data to the provider of the model in use:
   does cannot be guaranteed - a model may still carry a word of a document (a product name) into a query. The pages
   found go to the chat model like a document's excerpts, and their addresses are shown as the answer's sources; the
   usage records the number of searches.
+- **A web search by an MCP client** (only with an MCP key whose web search a tenant admin turned on): the client's
+  own model - Claude Code, Copilot - calls the MCP server's tool `web_search`, and the query it wrote goes to Tavily
+  the same way. Zirmo sends nothing else along and does not see what the client's model has read before; how often
+  it searches is the client's matter. The usage records every search; the queries are not stored.
 - **A search with a reranker** (only where the admin assigned one to the tenant and the tenant chose it) sends the
   question and the passages the search found - up to 40, from the asker's documents only - to the reranker's server,
   an own server the operator runs (e.g. Text Embeddings Inference in the app's network); it keeps nothing and answers only

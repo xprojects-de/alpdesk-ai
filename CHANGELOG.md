@@ -19,6 +19,11 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   list the documents (`list_documents`); `read_document` goes with searching or listing. Asking and searching are on
   for every key, **listing is off until you switch it on** - also for the keys you have. A tenant whose knowledge is
   all in its connected software can turn our tools off and offer the software alone.
+- **The MCP server searches the web**: an MCP key with web search now also offers its client (Claude Code, claude.ai,
+  Cowork, Copilot) the tool `web_search` - the client's own model searches the web with your Tavily key and gets the
+  best pages with their addresses. **MCP keys that already have web search on get the tool with this update.** Unlike
+  the assistant's own search it does not ask the documents first and has no limit per answer; every search is billed
+  and shows in the usage. Switch web search off at a key whose clients should not search themselves.
 - **Old Word, Excel and PowerPoint files** (`.doc`, `.xls`, `.ppt`) are read like the other documents - uploaded, in a
   ZIP archive, pushed through `/api/v1/documents`, from a knowledge source's folder, and as files in the chat.
   Recognised by their content; macros in them are never run. A file made to unpack into more than 500 MB is refused.

@@ -39,7 +39,7 @@ public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessSe
     /** Our own tools - each offered to a key only by its switches ({@link McpKeyService#toolsOf}). */
     private static final Set<String> OWN_TOOLS = Set.of(AssistantMcpTools.ASK_ASSISTANT, AssistantMcpTools.LIST_TEMPLATES,
             KnowledgeMcpTools.SEARCH_KNOWLEDGE, KnowledgeMcpTools.LIST_DOCUMENTS, KnowledgeMcpTools.READ_DOCUMENT,
-            TaskMcpTools.LIST_TASKS, TaskMcpTools.RUN_TASK, TaskMcpTools.TASK_RUN);
+            WebMcpTools.WEB_SEARCH, TaskMcpTools.LIST_TASKS, TaskMcpTools.RUN_TASK, TaskMcpTools.TASK_RUN);
 
     // A provider: a listener is created together with the bean it listens to, at start - the branding, its repository
     // and the data source are only needed with the first request.

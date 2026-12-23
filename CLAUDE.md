@@ -543,7 +543,8 @@ de.alpdesk
 │   │                  a document found), ReadFileTool, CreateFileTool, CreateImageTool (the image model),
 │   │                  SearchFileTool + ReadFileLinesTool (large files sent with a question, ExploredFile),
 │   │                  RunPythonTool + RunShellTool + CodeSessions (code in the sandbox, one session per answer);
-│   │                  WebSearchTool (web_search), WebSearchAccess (who may: group, API key, MCP server), TavilySearch
+│   │                  WebSearchTool (web_search), WebSearchAccess (who may: group, API key, MCP server),
+│   │                  TenantWebSearch (one search: the tenant's entry and key, the usage, the pages as text), TavilySearch
 │   │                  (the one class that knows Tavily, langchain4j's TavilyWebSearchEngine)
 │   ├── docsite/       DocSiteService (the handbook's websites: upload, replace, who reads which, the files),
 │   │                  DocSiteTokens (the signed short-lived address)
@@ -572,6 +573,7 @@ de.alpdesk
 │   │                  AuthorizationServer
 │   ├── mcp/           AssistantMcpTools (the MCP server's tools, flat schemas; the answer's files as resources),
 │   │                  KnowledgeMcpTools (search_knowledge, read_document: the client's model searches and reads itself),
+│   │                  WebMcpTools (web_search: the tenant's web search for a key with web search),
 │   │                  AssistantMcpPrompts (the tenant's templates as prompts), BrandedMcpServer (the tenant's
 │   │                  brand in initialize and tools/list, prompts/list and prompts/get), McpKeyService (the key's
 │   │                  areas and software); SoftwareMcpProxy (the key's connected software passed through to MCP

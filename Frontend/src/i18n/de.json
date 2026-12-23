@@ -2693,7 +2693,6 @@
     "tasks": "Aufgaben",
     "noTasks": "keine Aufgabe",
     "webSearch": "Websuche",
-    "webSearchHint": "Der Assistent darf für Fragen mit diesem Key im Web suchen - erst nach den Dokumenten, höchstens dreimal pro Antwort.",
     "keepsHistory": "Verlauf speichern",
     "keepsHistoryHint": "An: Fragen und Antworten werden als Unterhaltungen gespeichert. Aus: Jede Frage wird für sich beantwortet, nichts außer dem Verbrauch wird gespeichert.",
     "create": "Anlegen",
@@ -2703,7 +2702,8 @@
       "namePlaceholder": "z. B. ERP Produktion",
       "areasHint": "Was die angebundene Software neben dem Firmenwissen findet und wohin sie Dokumente schicken darf.",
       "softwareHint": "Deren lesende Werkzeuge darf der Assistent bei Fragen mit diesem Key nutzen.",
-      "tasksHint": "Diese Aufgaben darf die angebundene Software über /api/v1/tasks starten und auslesen."
+      "tasksHint": "Diese Aufgaben darf die angebundene Software über /api/v1/tasks starten und auslesen.",
+      "webSearchHint": "Der Assistent darf für Fragen mit diesem Key im Web suchen - erst nach den Dokumenten, höchstens dreimal pro Antwort."
     },
     "mcp": {
       "createTitle": "Neuer MCP-Key",
@@ -2711,7 +2711,8 @@
       "namePlaceholder": "z. B. Entwicklung, Geschäftsleitung",
       "areasHint": "Was Claude, Cowork oder Copilot mit diesem Key neben dem Firmenwissen findet.",
       "softwareHint": "Deren lesende Werkzeuge nutzt der Assistent; ist „Direkt an MCP-Clients“ an, ruft Claude sie auch selbst auf.",
-      "tasksHint": "Diese Aufgaben darf ein MCP-Client mit diesem Key auflisten, starten und auslesen."
+      "tasksHint": "Diese Aufgaben darf ein MCP-Client mit diesem Key auflisten, starten und auslesen.",
+      "webSearchHint": "Der Assistent darf für Fragen mit diesem Key im Web suchen - erst nach den Dokumenten, höchstens dreimal pro Antwort. MCP-Clients erhalten außerdem das Werkzeug web_search: Das Modell des Clients sucht selbst im Web, so oft es will - jede Suche wird abgerechnet."
     },
     "description": "Was dieser Key weiß",
     "descriptionHint": "Wird an jeden Client mit diesem Key gesendet (z. B. einen allgemeinen Chat) - beschreiben Sie, was das freigegebene Wissen umfasst. Höchstens 500 Zeichen. Mit A2A ist er auch die Beschreibung der Agent-Card.",

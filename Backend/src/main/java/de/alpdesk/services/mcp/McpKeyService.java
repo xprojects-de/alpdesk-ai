@@ -13,6 +13,7 @@ import de.alpdesk.repositories.mcp.TenantMcpKeyRepository;
 import de.alpdesk.repositories.tenant.TenantRepository;
 import de.alpdesk.entities.ai.ModelKind;
 import de.alpdesk.services.ai.TenantModelService;
+import de.alpdesk.services.tools.TenantWebSearch;
 import de.alpdesk.services.common.ServiceException;
 import de.alpdesk.services.document.KnowledgeAreaService;
 import de.alpdesk.services.task.TaskService;
@@ -63,10 +64,12 @@ public class McpKeyService {
     private final TenantModelService models;
     private final McpConnectionService connectionService;
     private final McpTools mcpTools;
+    private final TenantWebSearch webSearch;
 
     public McpKeyService(TenantMcpKeyRepository keys, TenantRepository tenants, KnowledgeAreaService areas,
                          McpConnectionRepository connections, TaskService tasks, TenantModelService models,
-                         McpConnectionService connectionService, McpTools mcpTools) {
+                         McpConnectionService connectionService, McpTools mcpTools,
+                         TenantWebSearch webSearch) {
         this.keys = keys;
         this.tenants = tenants;
         this.areas = areas;
@@ -75,6 +78,7 @@ public class McpKeyService {
         this.models = models;
         this.connectionService = connectionService;
         this.mcpTools = mcpTools;
+        this.webSearch = webSearch;
     }
 
     /**
@@ -203,8 +207,8 @@ public class McpKeyService {
 
     /**
      * Our own tools the key is offered at /mcp, by name (docs/architecture/mcp.md "The tools of a key"): what its
-     * three switches release, read_document with either way to a document's id, the task tools only while a task is
-     * assigned to it. None for an unknown key. A2A is another door and has its own switch.
+     * three switches release, read_document with either way to a document's id, web_search with the key's web search
+     * where the tenant has one, the task tools only while a task is assigned to it. None for an unknown key. A2A is another door and has its own switch.
      */
     public Set<String> toolsOf(Long mcpKeyId) {
         Optional<TenantMcpKey> found = keys.findById(mcpKeyId);
@@ -228,6 +232,9 @@ public class McpKeyService {
         }
         if (key.searchesKnowledge() || key.listsDocuments()) {
             tools.add(KnowledgeMcpTools.READ_DOCUMENT);
+        }
+        if (key.webSearch() && searchesWeb(key.tenantId())) {
+            tools.add(WebMcpTools.WEB_SEARCH);
         }
         if (!tasks.taskIdsOfMcpKey(mcpKeyId).isEmpty()) {
             tools.addAll(List.of(TaskMcpTools.LIST_TASKS, TaskMcpTools.RUN_TASK, TaskMcpTools.TASK_RUN));
@@ -302,6 +309,11 @@ public class McpKeyService {
         }
         return Optional.of("What the documents do not hold may be in the company's connected software: "
                 + String.join(", ", passed) + " - call their tools, whose descriptions start with [<software>].");
+    }
+
+    /** The tenant has the web search with a key for it - a tool that could only fail is not offered. */
+    private boolean searchesWeb(Long tenantId) {
+        return tenants.findById(tenantId).map(webSearch::availableFor).orElse(false);
     }
 
     private boolean hasWebSearch(Long tenantId) {

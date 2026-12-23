@@ -174,7 +174,7 @@ export interface KeyDialogData {
                         <mat-slide-toggle formControlName="webSearch">{{
                             "keyDialog.webSearch" | transloco
                         }}</mat-slide-toggle>
-                        <div class="toggle-hint">{{ "keyDialog.webSearchHint" | transloco }}</div>
+                        <div class="toggle-hint">{{ "keyDialog." + data.kind + ".webSearchHint" | transloco }}</div>
                     </div>
                 }
 
