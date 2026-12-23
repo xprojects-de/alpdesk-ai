@@ -135,6 +135,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - A second image library is no longer part of the application - images are read by Java's own readers alone. A BMP
   or TIFF of a few bytes could make that library ask for 2 GB of memory and so end the application - through any
   image upload in the chat.
+- Two more files of a few bytes that could ask for gigabytes of memory are refused: a BMP that holds another image
+  instead of pixels, and a PDF whose image unpacks to far more than its size says - any user could upload one in the
+  chat. A file a connected software's tool returns as the same link many times over is fetched once.
 - Three kinds of files that cost far more than their size are refused before they are read: an old Office file or
   Outlook message whose parts all point at the same data, a mail made of more than 100,000 empty parts, and a
   `list_documents` filter of more than 200 characters.

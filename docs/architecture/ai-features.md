@@ -471,7 +471,9 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
   - no new dependency; **Java's own readers are the only ones in the jar**: jai-imageio, which Tika's image module
   brings, is excluded in `build.gradle` - it registers readers of its own for TIFF and BMP, which of two the registry
   gives first changes from start to start, and those allocate what a file declares its compressed data to be, 2 GB
-  for a BMP of 60 bytes - security review 21 December 2026), `DocumentImages.pages` decodes one page at a time, and the reading is joined as "--- Page n
+  for a BMP of 60 bytes - security review 21 December 2026; Java's own BMP reader does the same for a BMP holding a
+  JPEG or PNG instead of pixels, compression 4 and 5, which is refused as unreadable - security review 23 December
+  2026), `DocumentImages.pages` decodes one page at a time, and the reading is joined as "--- Page n
   ---" per page, at most 200 pages (`MAX_READ_PAGES`); the pages after them are named in one closing line, "--- Pages
   201 to 350 not read: a document is read up to page 200 ---". A TIFF of **one page reads like any image**, without a
   page marker - the marker would tell nothing. A page that cannot be decoded (a compression Java does not read - JBIG,
@@ -506,7 +508,10 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
   `DocumentImages.MAX_EDGE`), one that declares more than 200 megapixels is refused before it is decoded (a few
   kilobytes of PNG may declare gigabytes) - for a TIFF page by page -, and a PDF page is rendered at 120 dpi or less, at most `MAX_EDGE` pixels
   long, whatever size it declares. PDFBox decodes an image inside a PDF at its full declared size, so a PDF holding one
-  (or its mask) of more than 40 megapixels is refused before it is decoded (an A4 page scanned at 600 dpi has 35). The
+  (or its mask) of more than 40 megapixels is refused before it is decoded (an A4 page scanned at 600 dpi has 35), and
+  so is one whose data unpacks to more than its declared size needs (8 bytes a pixel, 1 MB for a small one - counted
+  by `PdfContent.requireModestSize`; PDFBox unpacks all of it, whatever the image declares). Not counted: an image
+  written into a page's content (an inline image). The
   same for the chat's files. Java's TIFF reader decodes a strip (or tile) of a page whole before it takes every n-th
   pixel, and a scanner often stores a page as one strip: a TIFF page whose strip would decode to more than 128 MB
   (`DocumentImages.MAX_TIFF_STRIP_BYTES` - an A4 page at 600 dpi in colour in one strip is about 105 MB) is refused

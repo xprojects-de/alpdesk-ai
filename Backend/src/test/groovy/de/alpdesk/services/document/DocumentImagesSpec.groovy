@@ -74,6 +74,26 @@ class DocumentImagesSpec extends Specification {
         e.message == "The image is too large - at most 40 megapixels"
     }
 
+    def "a PDF's image of a few pixels whose data unpacks to megabytes is refused before PDFBox unpacks it"() {
+        given: "a 1 x 1 image with 2 MB of packed data - PDFBox unpacks all of it into memory, gigabytes from a small file"
+        def pdf = new ByteArrayOutputStream()
+        new PDDocument().withCloseable { document ->
+            def page = new PDPage(PDRectangle.A4)
+            document.addPage(page)
+            def image = LosslessFactory.createFromImage(document, new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB))
+            image.COSObject.createOutputStream(COSName.FLATE_DECODE).withCloseable { it.write(new byte[2 * 1024 * 1024]) }
+            new PDPageContentStream(document, page).withCloseable { it.drawImage(image, 0, 0, 100, 100) }
+            document.save(pdf)
+        }
+
+        when:
+        DocumentImages.renderPages(pdf.toByteArray(), 1, 1)
+
+        then:
+        def e = thrown(ServiceException)
+        e.message == "The document unpacks into more than 1 MB"
+    }
+
     def "a TIFF's pages are read one by one - #compression"() {
         given:
         def tiff = Tiffs.tiff(["Wartung Kran 2", "Prüfung Hebebühne", "Lager Halle 1"], compression)
@@ -200,6 +220,26 @@ class DocumentImagesSpec extends Specification {
 
         then: "no OutOfMemoryError"
         noExceptionThrown()
+    }
+
+    def "a BMP that holds another image instead of pixels is refused - Java's reader allocates what its header says: #holds"() {
+        given: "60 bytes whose header says the image inside is 2 GB long"
+        def header = ByteBuffer.allocate(60).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("BM".bytes).putInt(60).putInt(0).putInt(54)
+        header.putInt(40).putInt(10).putInt(10).putShort((short) 1).putShort((short) 24).putInt(compression)
+        header.putInt(0x7FFFFFF0).putInt(0).putInt(0).putInt(0).putInt(0)
+
+        when:
+        DocumentImages.imageAsJpeg(header.array())
+
+        then:
+        def e = thrown(ServiceException)
+        e.message == "The image could not be read"
+
+        where:
+        holds    | compression
+        "a JPEG" | 4
+        "a PNG"  | 5
     }
 
     def "a file of no image Java reads is refused"() {

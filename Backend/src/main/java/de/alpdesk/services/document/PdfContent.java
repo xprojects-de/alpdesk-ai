@@ -134,7 +134,7 @@ final class PdfContent extends PDFTextStripper {
 
             private void count() {
                 if (!counted) {
-                    requireModestSize(packed);
+                    requireModestSize(packed, MAX_STREAM_BYTES);
                     counted = true;
                 }
             }
@@ -185,12 +185,13 @@ final class PdfContent extends PDFTextStripper {
         }
     }
 
-    private static void requireModestSize(COSStream stream) {
+    /** 400 when the stream unpacks to more than the limit - counted, never held. */
+    static void requireModestSize(COSStream stream, long maxBytes) {
         List<COSName> filters = filters(stream.getFilters());
         try {
             InputStream packed = stream.createRawInputStream();
             for (int i = 0; i < filters.size(); i++) {
-                Unpacked unpacked = new Unpacked(i < filters.size() - 1);
+                Unpacked unpacked = new Unpacked(maxBytes, i < filters.size() - 1);
                 FilterFactory.INSTANCE.getFilter(filters.get(i)).decode(packed, unpacked, stream, i);
                 packed = unpacked.content();
             }
@@ -215,10 +216,12 @@ final class PdfContent extends PDFTextStripper {
 
     /** Counts what a filter unpacks, 400 above the limit - kept only where another filter follows. */
     private static final class Unpacked extends ByteArrayOutputStream {
+        private final long maxBytes;
         private final boolean kept;
         private long total;
 
-        Unpacked(boolean kept) {
+        Unpacked(long maxBytes, boolean kept) {
+            this.maxBytes = maxBytes;
             this.kept = kept;
         }
 
@@ -234,8 +237,8 @@ final class PdfContent extends PDFTextStripper {
         @Override
         public void write(byte[] bytes, int offset, int length) {
             total += length;
-            if (total > MAX_STREAM_BYTES) {
-                throw DocumentTextExtractor.partTooLarge(MAX_STREAM_BYTES);
+            if (total > maxBytes) {
+                throw DocumentTextExtractor.partTooLarge(maxBytes);
             }
             if (kept) {
                 super.write(bytes, offset, length);

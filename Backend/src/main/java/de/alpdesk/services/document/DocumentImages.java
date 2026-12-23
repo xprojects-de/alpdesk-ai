@@ -30,6 +30,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -96,6 +98,9 @@ public final class DocumentImages {
     public static ImagePages pages(byte[] content) {
         ImageInputStream input = null;
         try {
+            if (isBmpHoldingAnotherImage(content)) {
+                throw unreadable();
+            }
             input = ImageIO.createImageInputStream(new ByteArrayInputStream(content));
             Iterator<ImageReader> readers = input == null ? Collections.emptyIterator() : ImageIO.getImageReaders(input);
             if (!readers.hasNext()) {
@@ -135,6 +140,19 @@ public final class DocumentImages {
         } catch (IOException | RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * A BMP may hold a JPEG or PNG instead of pixels (compression 4 and 5 - made for printers, no program writes one).
+     * Java's reader allocates what the header says that image's data is long, up to 2 GB from a file of 60 bytes, and
+     * decodes it without our limits.
+     */
+    private static boolean isBmpHoldingAnotherImage(byte[] content) {
+        if (content.length < 34 || content[0] != 'B' || content[1] != 'M') {
+            return false;
+        }
+        int compression = ByteBuffer.wrap(content, 30, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
+        return compression == 4 || compression == 5;
     }
 
     private static ServiceException unreadable() {
@@ -307,7 +325,10 @@ public final class DocumentImages {
         return longestEdgeInches <= 0 ? RENDER_DPI : Math.min(RENDER_DPI, MAX_EDGE / longestEdgeInches);
     }
 
-    /** Refuses an image (or its mask) above MAX_PDF_IMAGE_PIXELS before PDFBox decodes it. */
+    /**
+     * Refuses an image (or its mask) before PDFBox decodes it: one that declares more than MAX_PDF_IMAGE_PIXELS, and
+     * one whose data unpacks to more than its declared size needs - PDFBox unpacks all of it into memory.
+     */
     private static final class ImageLimitingRenderer extends PDFRenderer {
 
         ImageLimitingRenderer(PDDocument document) {
@@ -330,8 +351,14 @@ public final class DocumentImages {
         }
 
         private static void refuseLarge(PDImage image) {
-            if (image != null) {
-                refuseLargerThan(MAX_PDF_IMAGE_PIXELS, image.getWidth(), image.getHeight());
+            if (image == null) {
+                return;
+            }
+            refuseLargerThan(MAX_PDF_IMAGE_PIXELS, image.getWidth(), image.getHeight());
+            if (image instanceof PDImageXObject xObject) {
+                // At most 8 bytes a declared pixel (four colours of 16 bits), and 1 MB for a small image.
+                long maxBytes = Math.max(1024 * 1024, (long) image.getWidth() * image.getHeight() * 8);
+                PdfContent.requireModestSize(xObject.getCOSObject(), maxBytes);
             }
         }
     }

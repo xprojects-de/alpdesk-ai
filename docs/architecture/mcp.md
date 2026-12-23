@@ -929,7 +929,7 @@ call - is not built: when a module needs it.
     one (named by the link's `name`, else its uri's last part; typed by the link, else the server's `Content-Type`), so
     the chat and a task's documents source take it unchanged. **Not for MCP clients** (decided 11 November 2026): the
     proxy passes a web link on as it is and resolves a link to the software's own resource itself ("Connected software
-    through to MCP clients" above). Only as many links as one call's result leaves room for among the 5 files are fetched, none of a failed
+    through to MCP clients" above). Only as many links as one call's result leaves room for among the 5 files are fetched, a link the result repeats once, none of a failed
     call (`[file "x" not fetched - ...]`) - counted per call, not per answer: a later call of the same answer may fetch
     a file the answer then leaves out with a note (a task has no answer to count against; not worth threading
     through). A link that gives no file - expired (404/410), another status, too large, an
