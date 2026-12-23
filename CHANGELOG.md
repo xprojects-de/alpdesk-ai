@@ -58,7 +58,8 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   the accounts, read, calculate); a model that takes one step per round ran out of rounds and showed the call it
   still wanted as text instead of an answer. Most answers still take three or four rounds; a long chain now costs up
   to 12 calls of the model. `APP_CHAT_ROUNDS` changes the number (new in the compose files, nothing to do for the
-  default) - lower it for a model that tends to search on and on.
+  default) - lower it for a model that tends to search on and on, to no less than 2. A model on your own server needs
+  enough context length for a long chain: every round sends the earlier tool results again.
 - **The MCP server's task tools only with a task**: `list_tasks`, `run_task` and `task_run` are offered to an MCP key
   only while a scheduled task is assigned to it. Before, every key listed them.
 - **An MCP client that searches by itself is pointed to the connected software**: for an MCP key with software

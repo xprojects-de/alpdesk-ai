@@ -1165,7 +1165,8 @@ gets tools and decides when to use them; more tools (an API, an MCP server, ...)
   caller gives it model, key, options, messages, tools with their `ToolContext` and the rounds (`AgentRun`) and stores
   what it answers - the answer in one piece is the stream collected (`run`, 13 October 2026, see "Reasoning in a
   loop"). Up to `app.chat.rounds` rounds (`APP_CHAT_ROUNDS`, 12; the more of it and the rounds of an explored file or a
-  video) - six until 23 December 2026: the limit is what ends a model that searches on and on (a Qwen model ran in such a
+  video; at least 2 - below, the only round would be the last, without tools: the app refuses that value,
+  `ChatService`'s constructor) - six until 23 December 2026: the limit is what ends a model that searches on and on (a Qwen model ran in such a
   loop, October 2026), and six were enough for searching, reading, creating and answering, but not for a question
   to the connected software, a chain of a step per round with a model that calls one tool at a time (a local model
   on its own server: 6 of 285 answers were the tool call it still needed, written as text into the last round; the most tool calls a right answer took there were ten). The

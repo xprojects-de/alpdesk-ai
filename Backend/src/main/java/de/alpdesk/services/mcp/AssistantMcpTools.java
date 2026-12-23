@@ -310,7 +310,7 @@ public class AssistantMcpTools {
         return "Asks " + assistant + " a question. It searches the company's documents and answers with the documents "
                 + "it used as sources. " + when + " Each call stands alone - it does not "
                 + "remember earlier calls: give the full context in the question. Text files the question is about (e.g. "
-                + "source code to check) go in files, not in the question. Can take up to a minute.";
+                + "source code to check) go in files, not in the question. Can take several minutes.";
     }
 
     private static String listDescription(String assistant) {

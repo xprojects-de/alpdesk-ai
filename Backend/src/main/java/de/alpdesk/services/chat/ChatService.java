@@ -395,6 +395,10 @@ public class ChatService {
                        @Value("${app.chat.rounds}") int rounds,
                        @Value("${app.chat.sent-files.rounds}") int sentFileRounds,
                        @Value("${app.chat.video-rounds}") int videoRounds) {
+        // With one round the only round is the last: no tool is ever called, the documents never searched.
+        if (rounds < 2) {
+            throw new IllegalArgumentException("app.chat.rounds must be at least 2");
+        }
         this.tenants = tenants;
         this.databases = databases;
         this.conversations = conversations;

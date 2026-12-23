@@ -286,7 +286,8 @@ with it: Claude Code reaches the assistant through MCP, and any model that calls
    Claude Code. Each call stands alone: Claude Code carries the context of the conversation, the server keeps nothing.
    What to put into the knowledge so Claude Code writes code the company's way - how-tos, API overviews, a sync
    script for the CI: [docs/code-knowledge.md](../code-knowledge.md).
-5. **Timeouts**: an answer with reasoning and documents can take a minute or more; raise Claude Code's tool timeout if
+5. **Timeouts**: an answer with reasoning and documents can take a minute or more, a chain of calls to the connected
+   software several (up to `app.chat.rounds` rounds, 12); raise Claude Code's tool timeout if
    it gives up earlier: `MCP_TOOL_TIMEOUT=300000 claude` (milliseconds).
 6. **Remove**: `claude mcp remove muster-ai --scope user`. A renewed MCP key stops its old secret at once - every
    installation of that key then needs the new one.

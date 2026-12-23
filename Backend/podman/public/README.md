@@ -198,7 +198,7 @@ The app's environment variables, set through the file `.env` next to `docker-com
 | `APP_MONITORING_MAIL_TO` / `APP_MAIL_*` / `APP_MONITORING_DAILY_REPORT_CRON` | Optional: the daily report by e-mail - see "Daily report" |
 | `APP_A2A_TASK_RETENTION_HOURS` | Optional: how long the company's assistant at `/a2a` keeps a question answered as a task (streamed, or asked with `returnImmediately`) for the key that asked - default `24`, empty keeps them |
 | `APP_A2A_TIMEOUT` / `APP_A2A_MAX_ANSWER_CHARS` | Optional: for a company whose chat answers through its A2A agent - how long the agent's answer may take (default `10m`) and the longest answer kept (default `200000` characters, a longer one is cut) |
-| `APP_CHAT_ROUNDS` | Optional: the rounds the assistant may take for one answer in the chat (default `12`) - in all but the last it may call tools (search, read, the connected software), the last must answer; each round is a call of the model, so the number caps what a single question can cost |
+| `APP_CHAT_ROUNDS` | Optional: the rounds the assistant may take for one answer in the chat (default `12`) - in all but the last it may call tools (search, read, the connected software), the last must answer, so at least `2` (a lower value is refused); each round is a call of the model, so the number caps what a single question can cost. With a model on your own server, more rounds need more context length - see "Own model servers" |
 | `APP_CHAT_VIDEO_MAX_SIZE` / `APP_CHAT_VIDEO_ROUNDS` | Optional: the size a video in the chat may have (default `500MB`, at most `512MB`), and the rounds the assistant may take for an answer about one (default `16` - each round costs tokens) - see "Code execution" |
 | `APP_SEARCH_RERANK_CANDIDATES` | Optional: how many of a search's candidates a tenant's reranker reorders, 2 to 40 (default `10`, for a reranker on a CPU) - `20` with a GPU, see "Reranking with a local reranker" |
 | `APP_DOC_SITE_MAX_ZIP_SIZE` | Optional: the largest ZIP a handbook's website may be uploaded as (default `100MB`, at most `512MB`); unpacked it may hold five times as much |
@@ -429,7 +429,10 @@ for one, its key.
   }
   ```
   The context length is sent with every request (catalog field "Context length" - "Kontextlänge", default 32768) - the
-  Ollama server needs no `OLLAMA_CONTEXT_LENGTH`, only enough memory for it.
+  Ollama server needs no `OLLAMA_CONTEXT_LENGTH`, only enough memory for it. An answer sends every tool result of its
+  earlier rounds again, so a long chain of calls to connected software (up to `APP_CHAT_ROUNDS` rounds, 12) needs room:
+  Ollama cuts off silently what does not fit - raise the context length where such answers go wrong late, or lower the
+  rounds.
 - **Keep the model loaded between the rounds of an answer**: the chat and scheduled tasks send the whole conversation
   again in every round, and both servers reuse what a prompt shares with the one before - much faster, at no cost.
   Ollama does so while the model stays loaded (`OLLAMA_KEEP_ALIVE`, e.g. `30m`) and the conversation fits its context
