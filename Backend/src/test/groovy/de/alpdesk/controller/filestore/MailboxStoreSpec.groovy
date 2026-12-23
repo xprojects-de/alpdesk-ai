@@ -9,6 +9,7 @@ import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.common.ServiceException
 import de.alpdesk.services.document.DocumentTextExtractor
 import de.alpdesk.services.document.SourceApi
+import de.alpdesk.services.document.SourceSync
 import de.alpdesk.services.filestore.FileStoreService
 import de.alpdesk.services.task.FakeStoreClient
 import de.alpdesk.services.task.TaskApi
@@ -67,6 +68,9 @@ class MailboxStoreSpec extends Specification {
 
     @Inject
     FakeStoreClient fakeStore
+
+    @Inject
+    SourceSync sync
 
     @Shared
     AiApi api
@@ -458,6 +462,32 @@ class MailboxStoreSpec extends Specification {
         then:
         documents.keySet().collect { it.substring(it.indexOf('/') + 1) }.sort() == ["mail.txt", "rechnung.txt"]
         documents.values().every { it.status == "READY" }
+    }
+
+    def "a mailbox without a message left takes its documents along, also on a scheduled run"() {
+        given: "a source that read a mailbox's one message"
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        api.call(admin, "PUT", "/tenant/admin/provider-keys/OPENAI", [apiKey: "sk-own-openai-key-1"])
+        def embedding = api.embeddingModel()
+        api.allow(tenant.id, embedding)
+        api.call(admin, "PUT", "/tenant/admin/embedding-model", [modelId: embedding.id])
+        deliver(mailbox, invoiceMail("rechnung.txt", "date: 2026-03-14"), daysAgo(2))
+        def store = checked(admin, imapStore(mailbox))
+        def sources = new SourceApi(api, null)
+        def source = sources.source([token: admin, store: store], [folder: ""])
+        sources.run(admin, source.id)
+
+        when: "the message is gone - deleted, or older than the store's days - and the schedule comes"
+        inbox(mailbox).deleteAllMessages()
+        sync.run(tenant.id as Long, source.id as Long, SourceSync.Kind.SCHEDULED)
+        def scheduled = sources.await(admin, source.id)
+
+        then: "unlike a folder that answers empty, that is no reason to keep them"
+        scheduled.lastError == null
+        scheduled.lastDeleted == 2
+        sources.documents(admin, source.id).isEmpty()
     }
 
     /** A user of its own for every feature: belege-<n>@example.com, password "secret". */

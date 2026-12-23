@@ -668,6 +668,7 @@
         "running": "The source is running right now - wait for its end or cancel it",
         "pathTooLong": "The path is longer than 500 characters",
         "tooManyFiles": "The folder holds more than 20 000 files or lies deeper than 20 levels - only part was listed, nothing was deleted",
+        "folderEmpty": "The folder answered empty although the source has documents - nothing was deleted. Was it renamed or moved? If it is meant to be empty, start \"Synchronize now\": that deletes its documents",
         "cancelled": "Cancelled - the rest is read with the next run",
         "failed": "The run failed"
       },

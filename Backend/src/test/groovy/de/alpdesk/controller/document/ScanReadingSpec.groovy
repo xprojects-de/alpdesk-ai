@@ -46,6 +46,8 @@ class ScanReadingSpec extends Specification {
     static final String TEXT_PAGE = "Methodischer Aufbau im Slalom: frei fahren, Korridor eingrenzen, Rhythmus imitieren, " +
             "Stummel und Kurzstangen, dann der ganze Lauf mit Zeitnahme und Videoanalyse am Ende des Tages. " +
             "Zum Abschluss Auslaufen und eine kurze Besprechung in der Gruppe."
+    /** A page of the PDF helper with TEXT_PAGE and a "#" its font maps to U+0000 - as PDFs of some generators do. */
+    static final String NUL_PAGE = "<nul page>"
     /** A page of the PDF helper that shows an image declaring 40,000 x 40,000 pixels - refused when it is rendered. */
     static final String HUGE_SCAN = "<huge scan>"
     /** A page whose image has a broken colour space (a Lab white point of one value) - PDFBox fails drawing it. */
@@ -185,6 +187,22 @@ class ScanReadingSpec extends Specification {
         reason                                    | page
         "an image larger than a page may hold"    | HUGE_SCAN
         "a broken colour space PDFBox cannot draw" | BROKEN_SCAN
+    }
+
+    def "a PDF whose own text holds the character U+0000 is read and ready - the character replaced"() {
+        given:
+        def tenant = api.tenant()
+        def token = adminWithModels(tenant, true)
+
+        when: "a scanned page, and a page of text with a glyph its font maps to U+0000"
+        def uploaded = api.uploadFile(token, "preise.pdf", pdf([null, NUL_PAGE])) as Map
+        def document = api.awaitDocument(token, uploaded.id)
+
+        then: "the reading is stored: the page's text is there, without the character the database stores in no text"
+        document.status == "READY"
+        fake.chats.size() == 1
+        text(tenant, document).contains("Zum Abschluss Auslaufen")
+        !text(tenant, document).contains("\u0000")
     }
 
     def "a TIFF of one page is read like any image - no page marker"() {
@@ -423,8 +441,28 @@ class ScanReadingSpec extends Specification {
         databases.dataSource(tenants.findById(tenant.id as Long).get().databaseName())
     }
 
+    /** A font's ToUnicode map that names U+0000 for "#" and nothing for the other characters. */
+    private static final String NUL_FOR_HASH = """\
+        /CIDInit /ProcSet findresource begin
+        12 dict begin
+        begincmap
+        /CMapName /Adobe-Identity-UCS def
+        /CMapType 2 def
+        1 begincodespacerange
+        <00> <FF>
+        endcodespacerange
+        1 beginbfchar
+        <23> <0000>
+        endbfchar
+        endcmap
+        CMapName currentdict /CMap defineresource pop
+        end
+        end
+        """.stripIndent()
+
     /**
-     * A PDF of these pages: a page's text, null for a page that is only an image - like a scan -, HUGE_SCAN for one
+     * A PDF of these pages: a page's text, null for a page that is only an image - like a scan -, NUL_PAGE for a page of text holding
+     * U+0000, HUGE_SCAN for one
      * whose image is too large to render, or BROKEN_SCAN for one whose image PDFBox cannot draw.
      */
     static byte[] pdf(List<String> pages) {
@@ -447,6 +485,16 @@ class ScanReadingSpec extends Specification {
                     lab.setItem(COSName.WHITE_POINT, new COSArray([COSInteger.get(1)]))
                     broken.COSObject.setItem(COSName.COLORSPACE, new COSArray([COSName.LAB, lab]))
                     content.drawImage(broken, 50, 50, 200, 280)
+                } else if (text == NUL_PAGE) {
+                    def font = new PDType1Font(Standard14Fonts.FontName.HELVETICA)
+                    def toUnicode = document.document.createCOSStream()
+                    toUnicode.createOutputStream().withCloseable { it.write(NUL_FOR_HASH.getBytes("US-ASCII")) }
+                    font.COSObject.setItem(COSName.TO_UNICODE, toUnicode)
+                    content.beginText()
+                    content.setFont(font, 9)
+                    content.newLineAtOffset(40, 700)
+                    content.showText(TEXT_PAGE + " Code E#23")
+                    content.endText()
                 } else {
                     content.beginText()
                     content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 9)

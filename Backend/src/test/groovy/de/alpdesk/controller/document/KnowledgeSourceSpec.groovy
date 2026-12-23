@@ -188,6 +188,55 @@ class KnowledgeSourceSpec extends Specification {
         models.embeddings.isEmpty()
     }
 
+    def "a scheduled run that finds the folder empty deletes nothing and says so; a run by hand deletes"() {
+        given: "a source with two documents"
+        def setup = sources.tenant()
+        String base = setup.base
+        sources.write("${base}/a.txt", "Erste Datei. " + TEXT * 5)
+        sources.write("${base}/b.txt", "Zweite Datei. " + TEXT * 5)
+        def source = sources.source(setup)
+        sources.run(setup.token, source.id)
+
+        when: "the folder answers empty - renamed in a bucket, a drive not mounted - and the schedule comes"
+        fake.files.remove("${base}/a.txt".toString())
+        fake.files.remove("${base}/b.txt".toString())
+        sync.run(setup.tenant.id as Long, source.id as Long, SourceSync.Kind.SCHEDULED)
+        def scheduled = sources.await(setup.token, source.id)
+
+        then: "its documents stay, and the source shows why"
+        scheduled.lastError == "source.folderEmpty"
+        scheduled.lastDeleted == 0
+        sources.documents(setup.token, source.id).keySet() == ["a.txt", "b.txt"] as Set
+
+        when: "someone who saw that starts it by hand: the folder is meant to be empty"
+        def byHand = sources.run(setup.token, source.id)
+
+        then:
+        byHand.lastError == null
+        byHand.lastDeleted == 2
+        sources.documents(setup.token, source.id).isEmpty()
+    }
+
+    def "a scheduled run deletes the documents of vanished files while the folder still holds a file"() {
+        given:
+        def setup = sources.tenant()
+        String base = setup.base
+        sources.write("${base}/a.txt", "Erste Datei. " + TEXT * 5)
+        sources.write("${base}/b.txt", "Zweite Datei. " + TEXT * 5)
+        def source = sources.source(setup)
+        sources.run(setup.token, source.id)
+
+        when:
+        fake.files.remove("${base}/b.txt".toString())
+        sync.run(setup.tenant.id as Long, source.id as Long, SourceSync.Kind.SCHEDULED)
+        def scheduled = sources.await(setup.token, source.id)
+
+        then:
+        scheduled.lastError == null
+        scheduled.lastDeleted == 1
+        sources.documents(setup.token, source.id).keySet() == ["a.txt"] as Set
+    }
+
     def "a refused file is remembered and not read again until it changes"() {
         given:
         def setup = sources.tenant()

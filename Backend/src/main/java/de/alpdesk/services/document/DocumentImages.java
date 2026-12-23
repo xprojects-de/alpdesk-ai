@@ -245,7 +245,7 @@ public final class DocumentImages {
         }
     }
 
-    /** The text of each page of the PDF, in order. 400 if it cannot be read. */
+    /** The text of each page of the PDF, in order, without the character U+0000. 400 if it cannot be read. */
     public static List<String> pageTexts(byte[] pdf) {
         try (PDDocument document = Loader.loadPDF(pdf)) {
             PDFTextStripper stripper = new PDFTextStripper();
@@ -258,7 +258,9 @@ public final class DocumentImages {
             for (int page = 1; page <= count; page++) {
                 stripper.setStartPage(page);
                 stripper.setEndPage(page);
-                pages.add(stripper.getText(document).strip());
+                // A font may name U+0000 for a glyph, which the database stores in no text: replaced, as Tika does for
+                // the text the upload was checked with.
+                pages.add(stripper.getText(document).replace('\u0000', '\uFFFD').strip());
             }
             return pages;
         } catch (IOException | RuntimeException e) {

@@ -70,6 +70,13 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - A file or an answer of the connected software holding the character U+0000 (a log cut off while it was written)
   made storing fail: the answer was shown as not stored and the file was lost, and a change you confirmed ran but its
   card showed no result. The character is now replaced.
+- A PDF with scanned pages whose own text holds the character U+0000 (some fonts name it for a glyph) never got ready:
+  it failed with "Embedding failed - please try again", and every retry paid the model that reads scans again. The
+  character is now replaced.
+- A knowledge source no longer deletes all its documents when a scheduled run finds its folder empty - a folder renamed
+  in an S3 bucket or a drive that is not mounted answers like an empty one. The source shows that the folder answered
+  empty and keeps its documents; if the folder is meant to be empty, "Synchronize now" deletes them. A
+  mailbox is not affected.
 - An Excel file the assistant creates no longer merges rows when a cell holds a quote, such as the inch sign in
   `3/4"`.
 - In a Word file the assistant creates, a table's cells show bold, italic and code as formatting instead of the

@@ -60,6 +60,13 @@ Nothing in it is specific to one kind of server or device (decided 27 October 20
 4. **Delete** the documents of vanished files - **only after a complete listing**: a listing that failed or hit a
    limit, a store out of reach, a cancelled run delete nothing. Every store type fails a listing it got only in part
    (an FTPS folder that may not be read, an S3 or Graph page that breaks off - file-stores.md "Sessions"). A file only left out by its extension is still there.
+   **A scheduled run that finds nothing at all in the folder deletes nothing either** while the source has documents
+   (`source.folderEmpty`, shown with the source, decided 23 December 2026): a folder renamed in an S3 bucket and a
+   drive that is not mounted answer like an empty folder, and a run nobody watches would take the whole source out of
+   the knowledge. A listing (after a save) reports the same code, so the note stays until someone acts. A run by hand
+   deletes - started by someone who saw the source say so. Not for a mailbox, whose
+   messages leave the listing by age on purpose (file-stores.md "Mailbox"). One empty subfolder among others is not
+   told apart: its files count as vanished.
 5. **Record** each file as it is done and the run's numbers with the source; nothing to resume after a restart.
 
 **Three kinds of run**, one `SourceSync`, the difference only in step 3:

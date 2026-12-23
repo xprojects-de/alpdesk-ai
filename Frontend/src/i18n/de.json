@@ -668,6 +668,7 @@
         "running": "Die Quelle läuft gerade - warten Sie ihr Ende ab oder brechen Sie sie ab",
         "pathTooLong": "Der Pfad ist länger als 500 Zeichen",
         "tooManyFiles": "Der Ordner enthält mehr als 20 000 Dateien oder liegt tiefer als 20 Ebenen - nur ein Teil wurde aufgelistet, nichts wurde gelöscht",
+        "folderEmpty": "Der Ordner hat sich leer gemeldet, obwohl die Quelle Dokumente hat - nichts wurde gelöscht. Wurde er umbenannt oder verschoben? Soll er leer sein, starten Sie \"Jetzt synchronisieren\": das löscht ihre Dokumente",
         "cancelled": "Abgebrochen - der Rest wird mit dem nächsten Lauf gelesen",
         "failed": "Der Lauf ist fehlgeschlagen"
       },

@@ -167,15 +167,17 @@ public class SourceSync {
                 Map<String, SourceFile> known = files.findBySource(dataSource, sourceId);
                 outcome.open = open(listing, known);
                 outcome.listed = true;
+                boolean emptied = kind != Kind.BY_HAND && emptied(tenantId, source, listing, known);
                 if (kind != Kind.LISTING) {
                     new Reading(tenantId, source, dataSource, session, known, outcome).read(kind);
-                    if (listing.complete && !cancelled.contains(sourceId)) {
+                    if (listing.complete && !emptied && !cancelled.contains(sourceId)) {
                         deleteVanished(tenantId, sourceId, dataSource, listing, known, outcome);
                     }
                 }
                 outcome.error = cancelled.contains(sourceId) ? "source.cancelled"
-                        : !listing.complete ? "source.tooManyFiles" : outcome.unreadable;
-                outcome.succeeded = listing.complete;
+                        : !listing.complete ? "source.tooManyFiles"
+                        : emptied ? "source.folderEmpty" : outcome.unreadable;
+                outcome.succeeded = listing.complete && !emptied;
             }
         } catch (ServiceException e) {
             // The store out of reach, a changed fingerprint, no embedding model: nothing deleted, tried again next time.
@@ -183,6 +185,20 @@ public class SourceSync {
             LOG.warn("Run of knowledge source {} of tenant {} failed: {}", sourceId, tenantId, e.code());
         }
         record(sourceId, outcome);
+    }
+
+    /**
+     * A folder that answers with nothing at all while the source has documents: more likely renamed in a bucket or on
+     * a drive that is not mounted - both answer like an empty folder - than emptied on purpose. A run nobody watches
+     * deletes nothing then and a listing says the same; a run by hand deletes, started by someone who saw the source
+     * say so. A mailbox is left out:
+     * its messages leave the listing by age, which is meant to take their documents along.
+     */
+    private boolean emptied(Long tenantId, KnowledgeSource source, Listing listing, Map<String, SourceFile> known) {
+        if (!listing.complete || listing.walked > 0 || stores.isMailbox(tenantId, source.fileStoreId())) {
+            return false;
+        }
+        return known.values().stream().anyMatch(file -> file.documentId() != null);
     }
 
     /**
