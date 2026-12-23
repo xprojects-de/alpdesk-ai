@@ -12,7 +12,7 @@ model), `scenarios.py` (a real model), a spec the skill starts, or the smoke tes
 **A new feature gets its line here in the same change** - with the step or check that runs it, or as *specs only*
 so the gap is seen.
 
-299 features: 252 run end to end, 38 specs only, 9 not run.
+301 features: 254 run end to end, 38 specs only, 9 not run.
 
 ## Sign-in & sessions
 

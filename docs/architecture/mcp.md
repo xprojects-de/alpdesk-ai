@@ -289,9 +289,10 @@ with it: Claude Code reaches the assistant through MCP, and any model that calls
 Decided 24 October 2026 (roadmap point 37, step 1): the client's model - Claude in Cowork, claude.ai or Claude Code -
 searches the company knowledge and reads on itself, and answers from what it read. A strong client model then does the
 thinking, and no second model answers behind it (no second cost, less waiting); `ask_assistant` stays for a template's
-answer, files to check against the company's rules, and what needs the connected software. Both tools are always
-offered with the MCP key (decided: no switch; `list_documents` too) and find exactly what `ask_assistant` finds - the company knowledge and
-the areas of the MCP key the call was made with (`KnowledgeAreaService.scopeOfMcpKey`). `services.mcp.KnowledgeMcpTools`:
+answer, files to check against the company's rules, and what needs the connected software. Which of
+them a key is offered is switched per key since 2.1.0 ("The tools of a key" above; before, always both). They find
+exactly what `ask_assistant` finds - the company knowledge and the areas of the MCP key the call was made with
+(`KnowledgeAreaService.scopeOfMcpKey`). `services.mcp.KnowledgeMcpTools`:
 
 - **`search_knowledge(query)`**: `KnowledgeSearch` with the tenant's number of results (its assistant settings, like
   the chat - decided), each passage under `--- From "<path>" (document <id>[, one passage of <n>, read on from offset
