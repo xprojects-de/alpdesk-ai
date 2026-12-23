@@ -39,8 +39,8 @@ public class WebMcpTools {
               "required": ["query"]
             }""";
     private static final String DESCRIPTION = "Searches the web and returns the best pages, each with its address and "
-            + "the part that matches the query. For current or outside facts - a law, a price, a person, another "
-            + "company. Name the pages' addresses as sources. Each search is billed to the company.";
+            + "the part that matches the query. Use it for anything that needs current or public information from the "
+            + "internet. Name the pages' addresses as sources. Each search is billed to the company.";
 
     private final TenantWebSearch webSearch;
     private final TenantRepository tenants;
