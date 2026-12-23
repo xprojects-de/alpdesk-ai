@@ -55,7 +55,9 @@ Base paths `Backend/src/main/java/de/alpdesk/` (below `…/`), tests `Backend/sr
 Starting points for the inventory (not its scope - every provider call counts, found by reading the callers):
 `grep -rn "usage\.record" Backend/src/main/java` and
 `grep -rln "AiModels" Backend/src/main/java`. One billed call is no model's: the web search
-(`…/services/tools/{WebSearchTool,TavilySearch}.java` - Tavily, the only call outside `AiModels`), a catalog entry of
+(`…/services/tools/{TenantWebSearch,TavilySearch}.java` - Tavily, the only call outside `AiModels`; two callers: the
+chat's `WebSearchTool` and the MCP server's `web_search`, `…/services/mcp/WebMcpTools.java`, of no user and without a
+limit of searches), a catalog entry of
 kind `WEB_SEARCH` priced per 1,000 searches, recorded by `UsageService.recordSearches` (the searches as input tokens).
 The reranker (`AiModels.rerank` through `TeiScoringModel`, called by `KnowledgeSearch.rerank` - ai-features.md
 "Reranking") is a provider call too: one per search of a tenant with a reranker, recorded by `UsageService.record`
@@ -109,7 +111,8 @@ asserting on usage: `grep -rln "usage" Backend/src/test/groovy`); frontend `util
    bills it), none for a failed or refused one, at the entry's price per 1,000 searches and its key source; the
    tenant's own Tavily key before the admin's global one, the global one only with `globalKeysAllowed`; the catalog
    keeps `WEB_SEARCH` and `TAVILY` together (API, check constraint, dialog); the usage pages count searches as calls,
-   never as tokens (`usageTotals`), and a tenant's model lists (chat, embedding, `/api/v1/models`) never show it.
+   never as tokens (`usageTotals`); a search an MCP client made itself (`web_search` at `/mcp`) is recorded the same
+   way, without a user; and a tenant's model lists (chat, embedding, `/api/v1/models`) never show it.
 8. **Is a call priced as the provider bills it?** The tier chosen by the prompt's whole length (input plus cache read
    plus cache write) and then for all of the call's tokens; a cache price left out being the input price of the call's
    tier; the catalog refusing a tier that is not whole (`model.tierIncomplete`); the dialog sending only what it

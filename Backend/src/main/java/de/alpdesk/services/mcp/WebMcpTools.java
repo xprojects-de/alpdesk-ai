@@ -65,8 +65,9 @@ public class WebMcpTools {
     }
 
     /**
-     * The pages that match the query, marked as unchecked material. A failing search, a missing key or a web search
-     * taken from the tenant since the client listed its tools is a tool error the client's model reads.
+     * The pages that match the query, marked as unchecked material. A failing search is a tool error the client's
+     * model reads. A web search or key taken from the tenant since the client listed its tools is an unknown tool
+     * before this runs (BrandedMcpServer.notOffered) - the checks here are for the moment in between.
      */
     private McpSchema.CallToolResult search(McpTransportContext context, McpSchema.CallToolRequest request) {
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();

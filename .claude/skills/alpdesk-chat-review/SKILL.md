@@ -81,7 +81,8 @@ frontend specs under `utils/` (`sse`, `web-search`,
 
 ## Key questions (every agent keeps them in mind; the report answers each one explicitly)
 
-1. **Does every question end?** A bounded number of rounds, a last round without tools, a stop for a model that repeats
+1. **Does every question end?** A bounded number of rounds (`app.chat.rounds`, 12, at least 2 - a lower value stops
+   the start; the more of it and the rounds of an explored file or a video), a last round without tools, a stop for a model that repeats
    itself or answers blank - no loop that runs until the timeout and no answer that is silently empty.
 2. **What is stored when it breaks off?** Provider error in round 1 or round 5, a tool error, the user stops, the user
    logs out, the connection drops: is the conversation consistent (question without answer marked as such, no half

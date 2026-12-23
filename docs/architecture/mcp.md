@@ -236,7 +236,8 @@ only those and the instructions. Only the key's own clients get it; a key withou
 **What the assistant offers beyond the documents** (`McpKeyService.offerOf`, 8 November 2026) is the next paragraph and
 ends `ask_assistant`'s description (not `search_knowledge`'s, which cannot): "It can also search the web, run Python
 and shell code and read the connected software <names> - hand it those parts of a question that concern the company,
-with their full context." - the web search where the key allows it and the tenant has the catalog's entry, code where
+with their full context." - the web search where the key allows it and the tenant has the catalog's entry with a key
+for it (as `web_search` is offered - a search that could only fail is not promised), code where
 the tenant has a sandbox entered (not checked on every list - a call says when it is down), the key's software by
 name - only where `ask_assistant` is offered a tool of it (`McpTools.forMcpKey`). Nothing for a tenant answering
 through its agent: its tools are the agent's matter. Computed, nothing to enter. "That concern the company": a client
@@ -278,7 +279,8 @@ with it: Claude Code reaches the assistant through MCP, and any model that calls
      "headers": {"Authorization": "Bearer ${MUSTER_AI_MCP_KEY}"}}}}
    ```
 3. **Check it**: `claude mcp list` shows `muster-ai ... ✔ Connected`; in Claude Code `/mcp` lists its tools
-   (`ask_assistant`, `search_knowledge`, `read_document`, `list_documents`, `list_templates` and the task tools). "Failed to connect" with 401: the key is wrong or was replaced; with a
+   (`ask_assistant`, `search_knowledge`, `read_document`, `list_documents`, `list_templates`, the task tools and, for
+   a key with web search, `web_search`). "Failed to connect" with 401: the key is wrong or was replaced; with a
    connection error: the address (and for HTTPS the certificate) is not reachable from that machine.
 4. **Use it**: Claude Code calls the tools when the company's knowledge helps - ask for it to be sure ("Frag Muster AI:
    ..."), name a template ("... mit der Vorlage Nachschlagen"), or let it send files ("Lass Muster AI src/Main.java gegen
@@ -288,7 +290,10 @@ with it: Claude Code reaches the assistant through MCP, and any model that calls
    script for the CI: [docs/code-knowledge.md](../code-knowledge.md).
 5. **Timeouts**: an answer with reasoning and documents can take a minute or more, a chain of calls to the connected
    software several (up to `app.chat.rounds` rounds, 12); raise Claude Code's tool timeout if
-   it gives up earlier: `MCP_TOOL_TIMEOUT=300000 claude` (milliseconds).
+   it gives up earlier: `MCP_TOOL_TIMEOUT=600000 claude` (milliseconds). The server itself keeps a quiet connection
+   for an hour (`micronaut.server.idle-timeout=60m`, set 23 December 2026: `ask_assistant` answers in one piece and
+   sends nothing until then - Micronaut's default of 5 minutes closed the connection of a longer answer, which went
+   on unseen and billed; `IdleTimeoutSpec`). A reverse proxy in front needs a read timeout as long.
 6. **Remove**: `claude mcp remove muster-ai --scope user`. A renewed MCP key stops its old secret at once - every
    installation of that key then needs the new one.
 
@@ -402,9 +407,12 @@ its own or shall search through the tenant's Tavily key. `services.mcp.WebMcpToo
 - **Usage**: one `WEB_SEARCH` record per search that answered, of no user - like `ask_assistant`'s. A search that
   failed is not billed.
 - **Errors** are tool errors the client's model reads: no query, "The web search failed - answer without it and say
-  so." (Tavily refused or is out of reach - logged by its class and status, never Tavily's answer), "There is no web
-  search." where the entry was taken from the tenant between the listing and the call.
+  so." (Tavily refused or is out of reach - logged by its class and status, never Tavily's answer). Where the entry
+  or the Tavily key was taken from the tenant since the listing, the tool is no longer offered: "Unknown tool: ...
+  list the tools again", like any tool switched off ("There is no web search." only in the moment between that check
+  and the call).
 - **Not at `/a2a`**: that door is the assistant itself, which searches the web for the key's questions as before.
+- **While an A2A agent answers the tenant's chat** the tool stays offered: it asks no model, only Tavily.
 - Tests: `controller/mcp/McpWebSearchSpec`.
 
 ### Connecting claude.ai and Cowork

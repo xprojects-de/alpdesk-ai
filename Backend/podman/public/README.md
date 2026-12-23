@@ -558,7 +558,10 @@ comes):
   the app's port to others; `APP_LISTEN` in `.env` only when the proxy runs on another machine of a trusted network or
   the port is taken.
 - The path unchanged, with the `Host` header and `X-Forwarded-Proto` (nginx: the `proxy_set_header` lines of the next
-  section). A read timeout above 20 seconds (nginx's default of 60 is enough).
+  section). A read timeout of 600 seconds or more
+  (nginx: `proxy_read_timeout 600s`, its default is 60): the chat's stream sends a keep-alive every 20 seconds, but
+  an answer in one piece - the MCP server's `ask_assistant`, `POST /api/v1/chat`, `/a2a` - sends nothing until it is
+  done, and the proxy would answer 504 while the assistant still works.
 - Request bodies up to 512 MB (ZIP archives of documents; nginx: `client_max_body_size 512m`). An upload refused with
   413 is the proxy's limit, not the app's.
 

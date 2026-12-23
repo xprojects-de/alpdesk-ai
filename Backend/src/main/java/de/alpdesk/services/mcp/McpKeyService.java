@@ -11,8 +11,6 @@ import de.alpdesk.entities.mcp.McpConnectionProtocol;
 import de.alpdesk.repositories.mcp.McpConnectionRepository;
 import de.alpdesk.repositories.mcp.TenantMcpKeyRepository;
 import de.alpdesk.repositories.tenant.TenantRepository;
-import de.alpdesk.entities.ai.ModelKind;
-import de.alpdesk.services.ai.TenantModelService;
 import de.alpdesk.services.tools.TenantWebSearch;
 import de.alpdesk.services.common.ServiceException;
 import de.alpdesk.services.document.KnowledgeAreaService;
@@ -61,13 +59,12 @@ public class McpKeyService {
     private final KnowledgeAreaService areas;
     private final McpConnectionRepository connections;
     private final TaskService tasks;
-    private final TenantModelService models;
     private final McpConnectionService connectionService;
     private final McpTools mcpTools;
     private final TenantWebSearch webSearch;
 
     public McpKeyService(TenantMcpKeyRepository keys, TenantRepository tenants, KnowledgeAreaService areas,
-                         McpConnectionRepository connections, TaskService tasks, TenantModelService models,
+                         McpConnectionRepository connections, TaskService tasks,
                          McpConnectionService connectionService, McpTools mcpTools,
                          TenantWebSearch webSearch) {
         this.keys = keys;
@@ -75,7 +72,6 @@ public class McpKeyService {
         this.areas = areas;
         this.connections = connections;
         this.tasks = tasks;
-        this.models = models;
         this.connectionService = connectionService;
         this.mcpTools = mcpTools;
         this.webSearch = webSearch;
@@ -249,7 +245,7 @@ public class McpKeyService {
 
     /**
      * What the tenant's assistant does for an asker of this key beyond the documents: the web search the key allows
-     * (with the tenant's catalog entry), code in the tenant's sandbox, the key's connected software. A general chat
+     * (with the tenant's catalog entry and a key for it - as the tool is offered), code in the tenant's sandbox, the key's connected software. A general chat
      * reads it in the topic's description - without it, it kept those parts of a question and said it had no such tool
      * (the general chat's test, 8 November 2026). Empty: none of them - and for a tenant answering through its agent,
      * whose tools are the agent's matter. The software is what ask_assistant is offered, from the same list.
@@ -260,7 +256,7 @@ public class McpKeyService {
             return Optional.empty();
         }
         List<String> offers = new ArrayList<>();
-        if (key.get().webSearch() && hasWebSearch(key.get().tenantId())) {
+        if (key.get().webSearch() && searchesWeb(key.get().tenantId())) {
             offers.add("search the web");
         }
         if (tenants.findById(key.get().tenantId()).map(McpKeyService::hasSandbox).orElse(false)) {
@@ -314,10 +310,6 @@ public class McpKeyService {
     /** The tenant has the web search with a key for it - a tool that could only fail is not offered. */
     private boolean searchesWeb(Long tenantId) {
         return tenants.findById(tenantId).map(webSearch::availableFor).orElse(false);
-    }
-
-    private boolean hasWebSearch(Long tenantId) {
-        return models.findUsable(tenantId).stream().anyMatch(model -> model.kind() == ModelKind.WEB_SEARCH);
     }
 
     /** Configured is enough - checking the instances on every list of tools would wait on them; a call says if down. */

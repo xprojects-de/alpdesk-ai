@@ -654,7 +654,8 @@ MCP, size limits), `Backend/podman/**` (Caddyfile, compose files, `.env.example`
      `…/controller/chat/ChatController.java` (`actions/{id}/run|cancel`),
      `…/services/mcp/{AssistantMcpTools,KnowledgeMcpTools}.java` (only what an MCP client's own model gets, and
      that no tool is marked as writing)
-   - the web search: `…/services/tools/{WebSearchTool,WebSearchAccess,TavilySearch}.java`, `…/services/chat/ChatService.java`
+   - the web search: `…/services/tools/{WebSearchTool,WebSearchAccess,TenantWebSearch,TavilySearch}.java`,
+     `…/services/mcp/WebMcpTools.java` (the MCP server's `web_search`), `…/services/chat/ChatService.java`
      (`WEB_RULES`, where `searchesWeb` is set), `…/services/mcp/McpKeyService.java` (`searchesWeb`, `switchWebSearch`),
      `…/controller/mcp/{TenantAdminMcpKeyController,McpKeyAdminController}.java` (`/web-search`),
      `…/repositories/tenant/UserGroupRepository.java` (`searchesWeb` under the WAM rule)
@@ -679,9 +680,14 @@ MCP, size limits), `Backend/podman/**` (Caddyfile, compose files, `.env.example`
        (no tenant-entered URL, no SSRF question); the key goes only to Tavily and never into a log line or an error the
        model reads (`e.toString()` of a refused call); who may search is decided on the server - a group under the WAM
        rule, an API key, the MCP server, never a task - and the switches' routes have their roles; a page's address
-       becomes a link in the chat only for http(s), opened with `noopener noreferrer`.
+       becomes a link in the chat only for http(s), opened with `noopener noreferrer`. **At `/mcp`** a key with web
+       search is offered `web_search` itself ([mcp.md](../../../docs/architecture/mcp.md) "Searching the web"): the
+       client's model writes the query, the documents are not asked first and there is no limit of searches - decided,
+       SECURITY.md says so, not a finding; to check: offered and callable only with the key's switch and the
+       tenant's entry and key, the query cut, the pages headed as unchecked, the Tavily key and Tavily's answer in no
+       tool error or log line, each search recorded.
    - Specs: `services.mcp.McpToolsSpec`, `controller.mcp.McpSpec`, `services.tools.ToolboxSpec`,
-     `controller.chat.ChatSpec`, `WebSearchSpec`, `services.tools.TavilySearchSpec`; frontend
+     `controller.chat.ChatSpec`, `WebSearchSpec`, `controller.mcp.McpWebSearchSpec`, `services.tools.TavilySearchSpec`; frontend
      `utils/chat.util.spec.ts` (`answerSource`), `utils/chat-action.util.spec.ts`.
 
 ## The checklist (every agent, for every entry point of its part)

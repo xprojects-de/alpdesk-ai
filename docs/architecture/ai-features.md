@@ -720,7 +720,8 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
   the same, read as it comes: the chat's server-sent events (`thinking`, `delta`, `sources`, `tool`, then `done` with
   the answer as `/api/v1/chat` returns it, or `error`; between them a comment `: keep-alive` every 20 s - `ChatEvents`,
   added 18 October 2026: a quiet stream while code ran for minutes was closed by the server's idle timeout of 5
-  minutes, the answer going on unseen), with a key that keeps no history stored nowhere
+  minutes, the answer going on unseen - the timeout is an hour since 23 December 2026, for the answers in one piece,
+  which have no keep-alive; the comment stays for the proxies in front), with a key that keeps no history stored nowhere
   (`ChatService.streamOnce`), with one that keeps it stored in its conversation (`stream`, as a user's); what is
   refused before the answer starts is a plain JSON error, so the client accepts both (decided 13 October 2026) -, and
   its conversations are listed, read and deleted under `/api/v1/chat/conversations`. They belong to **the API key that started them**
@@ -1263,7 +1264,7 @@ providers' own search, SearXNG, Brave, ...) and why they were dropped are in doc
   "Mindestlohn 2026") starts with menus, logos and "enable JavaScript", the fact 80 to 1,500 characters in. Measured
   with Sonnet 5.5 on the extracts: the answers as good as with the first 3,000 characters of each page, the details of
   the e-invoicing stages included; an answer with web search takes 7,500 to 9,800 input tokens against 4,300 to 5,200
-  without. An extract is cut at 3,000 characters (`WebSearchTool.PAGE_LENGTH`) should one be unusually long.
+  without. An extract is cut at 3,000 characters (`TenantWebSearch.PAGE_LENGTH`) should one be unusually long.
 - **Whether a tenant has it** - the admin: the catalog entry of kind `WEB_SEARCH` assigned to the tenant ("Model
   access"; the first one assigned counts), and a Tavily key - the tenant's own or, where allowed, the admin's global
   one (billed).

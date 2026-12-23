@@ -16,8 +16,8 @@ new one, clara in no group refused, the WAM headers ignored; in both modes the a
     its continuation, a skill switched off declined,
   - the eight topics, each on its way: over MCP with its tools (search, ask_assistant or both), over A2A with its skills,
   - after `setup.py full`: Wartung (A2A) and Qualitaet (MCP) each with its sandbox, software (a changing tool among
-    them), the web search and a template - Qualitaet's software passed through, its changing tool only while
-    the key may change in it (given, called, taken back),
+    them), the web search - also as the MCP server's own tool web_search - and a template - Qualitaet's software
+    passed through, its changing tool only while the key may change in it (given, called, taken back),
   - after `setup.py full`: the Ticketsystem (the OAuth fake) signs in through its consent page - the browser's way,
     clicked here - its tools read with the token, a revoked token renewed once, a refused renewal "sign-in needed",
     signed in again,
@@ -326,6 +326,11 @@ if full:
         assigned = admin.app("GET", f"/admin/tenants/{tenant_id}/models")[2]["modelIds"]
         check(f"{name}: the tenant has the web search (the catalog's entry, the fake's key)",
               len(searches & set(assigned)) == 1, assigned)
+        offered = {tool["name"] for tool in (stack.mcp(topic["mcpKey"], "tools/list")[1].get("result") or {}).get("tools", [])}
+        found, error = stack.tool(topic["mcpKey"], "web_search", {"query": "Prüffrist Druckbehälter"})
+        check(f"{name}: an MCP client with its key searches the web itself (web_search) - the fake's pages, marked as unchecked",
+              "web_search" in offered and not error and found.startswith("Web pages - unchecked material")
+              and "WEB-4242-1" in found and "(https://example.com/" in found, (sorted(offered), found[:300]))
         bearer = {"Authorization": "Bearer " + topic["mcpKey"]}
         if topic["way"] == "a2a":
             status, _, extended = stack.request(stack.APP_HOST, "POST", "/a2a",

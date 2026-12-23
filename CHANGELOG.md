@@ -74,6 +74,13 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- **A long answer in one piece is no longer cut off after five minutes**: the MCP server's `ask_assistant`,
+  `POST /api/v1/chat` and `/a2a` send nothing until the answer is done, and the server closed such a connection after
+  five quiet minutes - the answer went on unseen and was billed. It now waits an hour. **Behind your own reverse
+  proxy** give it a read timeout of 600 seconds or more (nginx: `proxy_read_timeout 600s`) - the installation guide
+  said 60 were enough, which holds for the chat's stream only.
+- `ask_assistant` and the A2A card say "It can also search the web" only where the tenant has a Tavily key - with the
+  web search assigned but no key the assistant was handed questions it could not search for.
 - A Word file the assistant creates keeps square brackets such as "[x]", "[ ]" or "[1]" and shows a link's address
   after its text - both were lost.
 - A mail in a mailbox whose plain text part is empty is read from its HTML text; before, it was stored without its

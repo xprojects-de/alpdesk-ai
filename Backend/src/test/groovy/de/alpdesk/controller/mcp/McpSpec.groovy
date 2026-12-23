@@ -211,6 +211,9 @@ class McpSpec extends Specification {
                     modelName: "basic-" + AiApi.unique(), displayName: "Websuche " + AiApi.unique(), inputPrice: 8,
                     outputPrice: 0]) as Map)
         }
+        if (tavily) {
+            api.call(admin, "PUT", "/tenant/admin/provider-keys/TAVILY", [apiKey: "own-key-of-TAVILY"])
+        }
         if (sandbox) {
             api.admin("PUT", "/admin/tenants/${tenant.id}", [name: tenant.name,
                     sandboxUrls: "http://alpdesk-ai-sandbox-" + AiApi.unique() + ":8080", sandboxToken: "t" * 40])
@@ -239,15 +242,16 @@ class McpSpec extends Specification {
         (tools.find { it.name == "search_knowledge" }.description as String).endsWith("It knows: Rechnungen")
 
         where:
-        web   | entry | sandbox | software || offer
-        false | false | false   | null     || null
-        true  | true  | false   | null     || "It can also search the web - hand it those parts of a question that concern the company, with their full context."
-        true  | false | false   | null     || null
-        false | true  | false   | null     || null
-        false | false | true    | null     || "It can also run Python and shell code - hand it those parts of a question that concern the company, with their full context."
-        false | false | false   | "on"     || "It can also read the connected software Buchhaltung - hand it those parts of a question that concern the company, with their full context."
-        false | false | false   | "off"    || null
-        true  | true  | true    | "on"     || "It can also search the web, run Python and shell code and read the connected software Buchhaltung - hand it those parts of a question that concern the company, with their full context."
+        web   | entry | tavily | sandbox | software || offer
+        false | false | false  | false   | null     || null
+        true  | true  | true   | false   | null     || "It can also search the web - hand it those parts of a question that concern the company, with their full context."
+        true  | true  | false  | false   | null     || null
+        true  | false | true   | false   | null     || null
+        false | true  | true   | false   | null     || null
+        false | false | false  | true    | null     || "It can also run Python and shell code - hand it those parts of a question that concern the company, with their full context."
+        false | false | false  | false   | "on"     || "It can also read the connected software Buchhaltung - hand it those parts of a question that concern the company, with their full context."
+        false | false | false  | false   | "off"    || null
+        true  | true  | true   | true    | "on"     || "It can also search the web, run Python and shell code and read the connected software Buchhaltung - hand it those parts of a question that concern the company, with their full context."
     }
 
     def "a key's software is chosen on create and change, left out it stays; another tenant's connection is refused, a deleted one drops"() {
