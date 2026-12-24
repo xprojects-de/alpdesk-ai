@@ -67,8 +67,6 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   software, and so does a `list_documents` filter that matches no document. A small model used to stop at "nothing
   found" although the answer was one tool call away. Other keys read the same texts as before. What lies in which
   software is best said in the MCP key's description, which a client's model reads with every question.
-- **The API documentation carries the version 2.1** (`/swagger`): its file is now `/swagger/zirmo-api-2.1.yml` - a
-  tool that fetched `zirmo-api-2.0.yml` by heart needs the new name. The API itself is unchanged.
 - Libraries updated: Micronaut 5.2.10 (with the fixes of its network library), the AI provider library 1.25.0, the
   AWS library 2.61.4, the PDF library 1.2.9 and Angular 22.3.4.
 - The sandbox images come with updated libraries (python-dateutil 4.0.0 with its own time zone data, Starlette 1.11.2,
@@ -134,6 +132,8 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
   does not take.
 - A scheduled task's run that failed, was cancelled or stayed unclear no longer tells MCP and A2A clients "nothing to
   report".
+- A2A: a `CancelTask` sent right after a scheduled task was started now always cancels its run. Now and then - about
+  one start in 25 - the task was answered as cancelled while the run went on to its end, mail included.
 
 ### Security
 

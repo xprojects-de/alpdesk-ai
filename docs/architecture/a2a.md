@@ -188,7 +188,10 @@ and run) in the tenant database, and `a2a_task_index` in the management database
 names tasks by random ids and asks for them without a caller. A task belongs to its key (`KeyOwnsTask`); another key
 gets `TaskNotFoundError`. `ListTasks` lists the caller's key's tasks, the last changed first, pages by offset tokens,
 filtered by state, time and context.
-A task stored before the SDK recorded its owner waits in memory until then. A question task still working from before
+A task stored before the SDK recorded its owner waits in memory until then - and is read from there until it is
+written, also in the moment the owner is already recorded: read as "no task" in that moment the SDK built the next
+event onto an empty task, the run's id was gone and a `CancelTask` ended the task but not its run (found 24 December
+2026, about one start in 25). A question task still working from before
 the JVM's start is answered failed "interrupted by a restart"; a run's task nobody mirrors any more is read from the run.
 `A2aTaskCleanupJob` deletes every task unchanged for `app.a2a.task-retention-hours` (24; empty keeps), hourly, only in
 the tenants with tasks - ended or not: a question lost to a restart and a run nobody mirrors keep their stored state

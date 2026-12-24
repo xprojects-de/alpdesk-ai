@@ -250,7 +250,9 @@ class MailboxStoreSpec extends Specification {
         other*.name() == ["mail.txt", "rechnung.txt"]
     }
 
-    @Timeout(30)
+    // Most of the time is the test's mail server sending the message: 17 seconds on a developer's machine, more than
+    // 30 on a CI runner - the limit only catches a reading that never ends.
+    @Timeout(120)
     def "a forwarding mail of more than a hundred thousand parts is not parsed - mail.txt alone says so"() {
         given:
         def mailbox = account()

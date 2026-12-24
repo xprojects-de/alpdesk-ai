@@ -72,11 +72,13 @@ public class JdbcTaskStore implements TaskStore, TaskStateProvider {
         if (!index.existsById(taskId)) {
             index.save(new A2aTaskIndex(taskId, tenantId, mcpKeyId, Instant.now()));
         }
-        Task early = unowned.remove(taskId);
+        // Taken out only once it is written: get() reads it there until then.
+        Task early = unowned.get(taskId);
         // Only when nothing newer was written meanwhile.
         if (early != null && rows.find(dataSource(tenantId), taskId).isEmpty()) {
             save(early, false);
         }
+        unowned.remove(taskId);
     }
 
     Optional<A2aTaskIndex> owner(String taskId) {
@@ -90,9 +92,9 @@ public class JdbcTaskStore implements TaskStore, TaskStateProvider {
             unowned.put(task.id(), task);
             return;
         }
-        unowned.remove(task.id());
         rows.save(dataSource(owner.tenantId()), task.id(), owner.mcpKeyId(), task.status().state().name(),
                 task.contextId(), runId(task), json(task));
+        unowned.remove(task.id());
     }
 
     @Override
@@ -103,7 +105,10 @@ public class JdbcTaskStore implements TaskStore, TaskStateProvider {
             return unowned.get(taskId);
         }
         DataSource dataSource = dataSource(owner.tenantId());
-        return rows.find(dataSource, taskId).map(row -> current(owner.tenantId(), dataSource, row)).orElse(null);
+        // The owner is recorded a moment before the task stored early is written: an event the SDK built in between
+        // onto "no task" lost the run's id, and a CancelTask then cancelled the A2A task but not its run.
+        return rows.find(dataSource, taskId).map(row -> current(owner.tenantId(), dataSource, row))
+                .orElseGet(() -> unowned.get(taskId));
     }
 
     @Override
