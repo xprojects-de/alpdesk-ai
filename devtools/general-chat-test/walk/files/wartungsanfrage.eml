@@ -1,0 +1,28 @@
+From: Anna Beispiel <anna@lieferant.example.com>
+To: instandhaltung@musterfirma.example.com
+Cc: =?utf-8?q?B=C3=BCro?= Musterfirma <buero@musterfirma.example.com>
+Date: Sat, 14 Mar 2026 10:30:00 +0100
+Subject: Tausch der Hydraulikpumpe H7
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="grenze-rundgang"
+
+--grenze-rundgang
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Guten Tag,
+
+die Hydraulikpumpe H7 wird am 14. April getauscht. Prüfmarke RUNDGANG-EML-14.
+
+Grüße
+Anna Beispiel
+
+--grenze-rundgang
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="angebot-pumpe.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQgUlVOREdBTkctTklDSFQtR0VMRVNFTg==
+
+--grenze-rundgang--

@@ -214,6 +214,19 @@ class TaskAssistantSpec extends Specification {
         !(sent.text as String).contains("scheduled task")
     }
 
+    def "a tenant answering through its agent: an answer of nothing fails the run - it hands on no empty answer"() {
+        given:
+        def setup = withAgent(true)
+        def task = tasks.create(setup.token, prompting(setup.model, "Nichts [[empty]]", ""))
+
+        when:
+        def run = tasks.awaitRun(setup.token, task.id, tasks.start(setup.token, task.id))
+
+        then:
+        (run.run as Map).state == "FAILED"
+        (run.run as Map).errorCode == "chat.noAnswer"
+    }
+
     def "a tenant answering through its agent whose A2A the admin took away: the run fails, the agent hears nothing"() {
         given:
         def setup = withAgent(true)

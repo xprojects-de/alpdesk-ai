@@ -54,7 +54,9 @@ Say in one line what will run and that the walk's downloads are the stack's own 
    type a provider key yourself** - not the file, not in a page, not in a command; whether a key is there shows in the
    script's output ("left out: ..."). Only when the file is missing: ask for its path, or for the keys to be entered
    by hand on "Globale API-Keys" - or run without a model.
-6. The walk's files exist (`walk/files/`); after a change of `walk/make.py` run it.
+6. The walk's files exist (`walk/files/`); after a change of `walk/make.py` run it. (It needs macOS's tools and, for the
+   old Excel, PowerPoint and Outlook files, a JDK and the backend built once - `walk/OldFiles.java`; what it cannot
+   make it leaves as it is and says so.)
 
 ## Step C - build (once, then per mode)
 
@@ -103,7 +105,9 @@ In this order; a part that fails does not stop the others unless they build on i
    sessions the walk uses. Do not wait for an answer. Its rules are binding: the people, how another person
    comes to the browser, the upload script, what a failed step is. Work through the acts A to E in the Browser pane
    (`mcp__Claude_Browser__*`; batch what can be foreseen), one line per step in your notes: `B4 ok` or `B4 FAIL - what
-   was seen`. Skip a step of the other mode; a step that needs what `setup.py walk` left out is `not run`. Passwords
+   was seen`. **Where a step's "Expect" names the tools used** (C4, C12, C16, C22, B22: the knowledge searched, the
+   software asked or not, the web after the documents, a refusal under "documents only"), open the work steps above
+   the answer and check them - a right answer through the wrong tool fails the step. Skip a step of the other mode; a step that needs what `setup.py walk` left out is `not run`. Passwords
    typed are only those `walk.md` and the stack's files name, on the stack's hosts (`*.general-chat.localhost`) only.
    Act E always runs, also after failures: the walk's tenant must be gone. The pane at 1280 px; the pane refuses the
    handbook's sandboxed frame - ask the user to look at it once in their own browser, or report it unclear. Where a

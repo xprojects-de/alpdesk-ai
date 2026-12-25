@@ -977,8 +977,9 @@ public class McpConnectionService {
         return name;
     }
 
+    /** Visible ASCII only: the HTTP client refuses other signs in a header - with the whole key in its message. */
     private static String checkedKey(String key) {
-        if (key.length() > MAX_KEY_LENGTH || key.chars().anyMatch(Character::isWhitespace)) {
+        if (key.length() > MAX_KEY_LENGTH || !key.chars().allMatch(sign -> sign > ' ' && sign <= '~')) {
             throw ServiceException.badRequest("key.notApiKey", "This is not an API key");
         }
         return key;

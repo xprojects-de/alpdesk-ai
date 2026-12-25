@@ -186,12 +186,12 @@
         "noText": "Die Datei enthält keinen Text",
         "notFound": "Datei nicht gefunden",
         "pdfNotCreated": "Das PDF konnte nicht erstellt werden",
-        "scanTooManyPages": "Ein gescanntes PDF darf höchstens {{max}} Seiten haben",
+        "scanTooManyPages": "Ein Scan (ein PDF ohne Text, ein TIFF) darf höchstens {{max}} Seiten haben",
         "tooLarge": "Eine Datei darf höchstens {{maxMb}} MB haben, ein Video {{videoMaxMb}} MB",
         "tooMany": "Höchstens {{max}} Dateien auf einmal",
         "tooManyImages": "Eine Datei darf höchstens {{max}} Bilder (Seiten eines Scans) enthalten",
         "tooMuchText": "Eine Datei darf höchstens {{max}} Zeichen Text enthalten",
-        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, PNG, JPEG, GIF, BMP, Audio, Video",
+        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, TIFF, Audio, Video",
         "uploadTooLarge": "Die Dateien eines Uploads dürfen zusammen höchstens {{maxMb}} MB groß sein",
         "videoNeedsSandbox": "Ein Video kann nur mit der Code-Ausführung untersucht werden - ein Administrator trägt dafür die Sandbox beim Mandanten ein",
         "videoNeedsVideoSandbox": "Die Code-Ausführung dieser Firma untersucht keine Videos - ein Administrator gibt ihr die Video-Sandbox",
@@ -235,8 +235,9 @@
         "scanFoundNothing": "Das Bildmodell hat im Dokument weder Text noch ein Bild gefunden",
         "tooLarge": "Ein Dokument darf höchstens {{maxMb}} MB groß sein",
         "tooManyParts": "Das Dokument hat mehr als {{max}} Teile - es kann nicht gelesen werden",
+        "pageTooMuchText": "Eine Seite des Dokuments enthält zu viel Text - höchstens {{max}} Zeichen",
         "tooMuchText": "Das Dokument enthält zu viel Text - höchstens {{max}} Zeichen",
-        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV",
+        "typeNotSupported": "Dieser Dateityp wird nicht unterstützt ({{type}}) - erlaubt: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG",
         "unreadable": "Das Dokument konnte nicht gelesen werden",
         "searchLanguageMissing": "Bitte wählen Sie eine Suchsprache."
       },
@@ -245,6 +246,7 @@
       },
       "image": {
         "tooLarge": "Das Bild ist zu groß - höchstens {{maxMegapixels}} Megapixel",
+        "stripTooLarge": "Eine Seite des Bildes ist in einem Block von mehr als {{maxMb}} MB gespeichert - sie kann nicht gelesen werden",
         "unreadable": "Das Bild konnte nicht gelesen werden"
       },
       "key": {
@@ -666,6 +668,7 @@
         "running": "Die Quelle läuft gerade - warten Sie ihr Ende ab oder brechen Sie sie ab",
         "pathTooLong": "Der Pfad ist länger als 500 Zeichen",
         "tooManyFiles": "Der Ordner enthält mehr als 20 000 Dateien oder liegt tiefer als 20 Ebenen - nur ein Teil wurde aufgelistet, nichts wurde gelöscht",
+        "folderEmpty": "Der Ordner hat sich leer gemeldet, obwohl die Quelle Dokumente hat - nichts wurde gelöscht. Wurde er umbenannt oder verschoben? Soll er leer sein, starten Sie \"Jetzt synchronisieren\": das löscht ihre Dokumente",
         "cancelled": "Abgebrochen - der Rest wird mit dem nächsten Lauf gelesen",
         "failed": "Der Lauf ist fehlgeschlagen"
       },
@@ -937,6 +940,7 @@
       "send": "Senden",
       "stop": "Stopp",
       "stopHint": "Stopp - die Antwort wird trotzdem gespeichert",
+      "stopHintAgent": "Stopp - Frage und Antwort werden nicht gespeichert",
       "disclaimer": "Antworten können Fehler enthalten. Prüfen Sie wichtige Angaben in der Quelle."
     },
     "action": {
@@ -1409,7 +1413,7 @@
     "remove": "Entfernen",
     "regenerate": "Neu erzeugen",
     "generate": "Key anlegen",
-    "hint": "Mit einem MCP-Key fragen Claude Code, claude.ai, Claude Desktop, Cowork, GitHub Copilot oder andere MCP-Clients den Assistenten Ihrer Firma oder durchsuchen und lesen die Dokumente der Firma selbst - das Firmenwissen und die Bereiche des Keys, nie eine Liste der Dokumente. Legen Sie einen Key pro Zweck oder Personenkreis an und geben Sie ihn gezielt weiter. Die Fragen beantwortet das Standardmodell aus den Assistent-Einstellungen.",
+    "hint": "Mit einem MCP-Key fragen Claude Code, claude.ai, Claude Desktop, Cowork, GitHub Copilot oder andere MCP-Clients den Assistenten Ihrer Firma oder sehen die Liste der Dokumente der Firma, durchsuchen und lesen sie selbst - das Firmenwissen und die Bereiche des Keys, nie ein Download. Legen Sie einen Key pro Zweck oder Personenkreis an und geben Sie ihn gezielt weiter. Die Fragen beantwortet das Standardmodell aus den Assistent-Einstellungen.",
     "created": {
       "title": "Neuer MCP-Key „{{name}}“ - nur jetzt sichtbar",
       "claudeCode": "In Claude Code einrichten"
@@ -1655,8 +1659,8 @@
       "subtitle": "Wie der Chat antwortet: die Grundanweisung für jede Frage, die Grundeinstellungen und die Vorlagen, die Ihre Benutzer im Chat auswählen."
     },
     "answerSource": {
-      "documentsOnly": "Nur aus den Dokumenten",
-      "documentsFirst": "Dokumente zuerst, Allgemeinwissen gekennzeichnet"
+      "documentsOnly": "Nur aus Dokumenten und angebundener Software",
+      "documentsFirst": "Dokumente und angebundene Software zuerst, Allgemeinwissen gekennzeichnet"
     },
     "creativity": {
       "low": "Niedrig (sachlich)",
@@ -2095,6 +2099,7 @@
       "none": "Jede Datei der Quelle hat ihr Dokument.",
       "failed": "Die Dateien konnten nicht geladen werden - bitte schließen Sie den Dialog und versuchen Sie es erneut.",
       "deletedByHand": "Das Dokument wurde von Hand gelöscht - es kommt zurück, wenn sich die Datei ändert",
+      "tooLargeInside": "Eine Seite oder ein Teil des Dokuments ist zu umfangreich, um gelesen zu werden",
       "typeNotSupported": "Ein Dateityp, der nicht gelesen wird",
       "unreadable": "Die Dateiablage konnte die Datei nicht lesen - sie wird bei jedem Lauf erneut versucht"
     },
@@ -2217,6 +2222,8 @@
       "takesTemperatureHint": "Aus für Reasoning-Modelle, die keine Temperatur annehmen (z.B. GPT-5, o3).",
       "steersReasoning": "Nachdenken lässt sich steuern",
       "steersReasoningHint": "An für Modelle mit einstellbarem Nachdenken (z.B. GPT-5, Gemini 2.5, Claude, Qwen3). \"Aus\" schickt bei Gemini das Budget 0 - Gemini 2.5 Pro kann das nicht.",
+      "cachesPrompt": "Speichert den Prompt zwischen (Bedrock)",
+      "cachesPromptHint": "An für Modelle mit Bedrocks Prompt-Caching, etwa Claude und Amazon Nova. Aus für Modelle ohne Bedrocks Prompt-Caching (z.B. Qwen, Llama, Mistral) - sie lehnen sonst jede Frage ab, und es sieht aus wie ein abgelehnter Schlüssel.",
       "callsTools": "Kann Werkzeuge nutzen",
       "callsToolsHint": "Aus (für kleine lokale Modelle): Die Anwendung durchsucht die Dokumente und liest die Dateien vorab und gibt sie mit der Frage mit - Dateien erstellen kann das Modell dann nicht.",
       "maxOutputTokens": "Max. Ausgabe-Tokens",
@@ -2687,7 +2694,6 @@
     "tasks": "Aufgaben",
     "noTasks": "keine Aufgabe",
     "webSearch": "Websuche",
-    "webSearchHint": "Der Assistent darf für Fragen mit diesem Key im Web suchen - erst nach den Dokumenten, höchstens dreimal pro Antwort.",
     "keepsHistory": "Verlauf speichern",
     "keepsHistoryHint": "An: Fragen und Antworten werden als Unterhaltungen gespeichert. Aus: Jede Frage wird für sich beantwortet, nichts außer dem Verbrauch wird gespeichert.",
     "create": "Anlegen",
@@ -2697,7 +2703,8 @@
       "namePlaceholder": "z. B. ERP Produktion",
       "areasHint": "Was die angebundene Software neben dem Firmenwissen findet und wohin sie Dokumente schicken darf.",
       "softwareHint": "Deren lesende Werkzeuge darf der Assistent bei Fragen mit diesem Key nutzen.",
-      "tasksHint": "Diese Aufgaben darf die angebundene Software über /api/v1/tasks starten und auslesen."
+      "tasksHint": "Diese Aufgaben darf die angebundene Software über /api/v1/tasks starten und auslesen.",
+      "webSearchHint": "Der Assistent darf für Fragen mit diesem Key im Web suchen - erst nach den Dokumenten, höchstens dreimal pro Antwort."
     },
     "mcp": {
       "createTitle": "Neuer MCP-Key",
@@ -2705,14 +2712,21 @@
       "namePlaceholder": "z. B. Entwicklung, Geschäftsleitung",
       "areasHint": "Was Claude, Cowork oder Copilot mit diesem Key neben dem Firmenwissen findet.",
       "softwareHint": "Deren lesende Werkzeuge nutzt der Assistent; ist „Direkt an MCP-Clients“ an, ruft Claude sie auch selbst auf.",
-      "tasksHint": "Diese Aufgaben darf ein MCP-Client mit diesem Key auflisten, starten und auslesen."
+      "tasksHint": "Diese Aufgaben darf ein MCP-Client mit diesem Key auflisten, starten und auslesen.",
+      "webSearchHint": "Der Assistent darf für Fragen mit diesem Key im Web suchen - erst nach den Dokumenten, höchstens dreimal pro Antwort. MCP-Clients erhalten außerdem das Werkzeug web_search: Das Modell des Clients sucht selbst im Web, so oft es will - jede Suche wird abgerechnet."
     },
     "description": "Was dieser Key weiß",
     "descriptionHint": "Wird an jeden Client mit diesem Key gesendet (z. B. einen allgemeinen Chat) - beschreiben Sie, was das freigegebene Wissen umfasst. Höchstens 500 Zeichen. Mit A2A ist er auch die Beschreibung der Agent-Card.",
     "descriptionTooLong": "Höchstens 500 Zeichen",
     "doorMcp": "MCP (Claude Code, Copilot)",
     "doorA2a": "A2A (fremde Agenten)",
-    "noDoor": "Der Schlüssel muss MCP, A2A oder beides öffnen."
+    "noDoor": "Der Schlüssel muss MCP, A2A oder beides öffnen.",
+    "toolAsks": "MCP-Clients dürfen den Assistenten fragen",
+    "toolAsksHint": "Die Werkzeuge ask_assistant und list_templates und die Vorlagen als Prompts: Das Modell der Firma antwortet, mit der Software dieses Keys.",
+    "toolSearches": "MCP-Clients dürfen das Wissen durchsuchen",
+    "toolSearchesHint": "Die Werkzeuge search_knowledge und read_document: Das Modell des Clients durchsucht die Dokumente selbst und liest sie.",
+    "toolLists": "MCP-Clients dürfen die Dokumente auflisten",
+    "toolListsHint": "Das Werkzeug list_documents: Der Client sieht, welche Dokumente es gibt, mit ihrem Pfad. Aus, solange Sie es nicht einschalten."
   },
   "keyRights": {
     "column": "Rechte",

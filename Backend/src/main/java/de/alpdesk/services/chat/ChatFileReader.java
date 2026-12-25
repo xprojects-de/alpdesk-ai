@@ -9,21 +9,22 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * Turns a file uploaded into a chat into what the model can read: the text of the document types the knowledge base
- * allows (Tika), an image as a JPEG of at most {@link DocumentImages#MAX_EDGE} pixels, a scanned PDF (without a text layer) as one
- * such image per page - all three providers' chat models read images - and audio as the small copy
+ * allows (Tika), an image as a JPEG of at most {@link DocumentImages#MAX_EDGE} pixels, a TIFF and a scanned PDF (without a
+ * text layer) as one such image per page - all three providers' chat models read images - and audio as the small copy
  * {@link MediaConverter} makes for the models that hear it. A video is taken as it is: the model examines it with code
  * in the tenant's sandbox (docs/architecture/code-execution.md "Videos").
  */
 @Singleton
 public class ChatFileReader {
 
-    /** The pages of a scanned PDF turned into images at most. */
+    /** The pages of a scanned PDF or a TIFF turned into images at most. */
     static final int MAX_PAGES = 20;
     /** Below this many characters of text per page a PDF counts as scanned. */
     private static final int SCANNED_CHARACTERS_PER_PAGE = 50;
@@ -46,7 +47,7 @@ public class ChatFileReader {
     public ReadFile read(String fileName, byte[] content) {
         String type = extractor.detect(fileName, content);
         if (DocumentImages.IMAGES.contains(type)) {
-            return new ReadFile(type, null, List.of(DocumentImages.imageAsJpeg(content)), null);
+            return new ReadFile(type, null, imagePages(content), null);
         }
         if (PLAYLISTS.contains(type)) {
             throw unsupported(type);
@@ -91,7 +92,29 @@ public class ChatFileReader {
     private static ServiceException unsupported(String type) {
         return new ServiceException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "chatFile.typeNotSupported",
                 "This file type is not supported (" + type + ") - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, "
-                        + "XLSX, ODS, CSV, PNG, JPEG, GIF, BMP, audio, video", Map.of("type", type));
+                        + "XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, TIFF, audio, video", Map.of("type", type));
+    }
+
+    /**
+     * An image as one JPEG, a TIFF's pages as one each - all of them, decoded one at a time: the model gets every page
+     * with one read, so a page that cannot be read refuses the file (400) at once, like a scanned PDF's.
+     */
+    private static List<byte[]> imagePages(byte[] content) {
+        try (DocumentImages.ImagePages pages = DocumentImages.pages(content)) {
+            if (pages.count() > MAX_PAGES) {
+                throw scanTooManyPages();
+            }
+            List<byte[]> images = new ArrayList<>();
+            for (int page = 1; page <= pages.count(); page++) {
+                images.add(pages.pageAsJpeg(page));
+            }
+            return images;
+        }
+    }
+
+    private static ServiceException scanTooManyPages() {
+        return ServiceException.badRequest("chatFile.scanTooManyPages", "A scan (a PDF without text, a TIFF) may have "
+                + "at most " + MAX_PAGES + " pages", Map.of("max", String.valueOf(MAX_PAGES)));
     }
 
     private static List<byte[]> scannedPages(byte[] content, String text) {
@@ -101,9 +124,7 @@ public class ChatFileReader {
                 return List.of();
             }
             if (pages > MAX_PAGES) {
-                throw ServiceException.badRequest("chatFile.scanTooManyPages", "A scanned PDF may have at most "
-                        + MAX_PAGES + " pages",
-                        Map.of("max", String.valueOf(MAX_PAGES)));
+                throw scanTooManyPages();
             }
         } catch (IOException e) {
             throw ServiceException.badRequest("pdf.unreadable", "The PDF could not be read");

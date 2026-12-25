@@ -14,6 +14,7 @@ import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.output.FinishReason;
 import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +27,8 @@ import java.util.Optional;
  * Writes the transcript of an uploaded audio file with the catalog's transcribing model (a chat model that reads
  * audio, chosen by the admin), so a model that cannot listen reads it as text (decided 6 October 2026). Without such a
  * model assigned to the tenant (its audio must not go to a provider it is not allowed), without a key for its provider
- * or when it fails, the file is kept without a transcript - the upload does not fail for it.
+ * or when it fails, the file is kept without a transcript - the upload does not fail for it. A transcript that ran into
+ * the model's output limit is kept with a closing line that says so.
  */
 @Singleton
 public class AudioTranscriber {
@@ -35,6 +37,12 @@ public class AudioTranscriber {
     private static final String INSTRUCTIONS = """
             Transcribe the audio verbatim, in its own language. Mark changes of speaker with a new line. Answer with the
             transcript only.""";
+    /**
+     * Ends a transcript the model's output limit cut off: without it a model that cannot listen reads the first part
+     * as the whole recording and answers that the rest was never said.
+     */
+    static final String CUT_NOTE = "[The transcript ends here - the recording goes on, the rest of it was not "
+            + "transcribed. Say so when the answer may lie in that part.]";
 
     private final TenantModelService models;
     private final ProviderKeyService keys;
@@ -66,7 +74,11 @@ public class AudioTranscriber {
                     ChatOptions.NONE);
             usage.record(tenant.id(), userId, model.get(), key.get().source(), response.tokenUsage(), 0);
             String text = response.aiMessage().text();
-            return text == null || text.isBlank() ? Optional.empty() : Optional.of(text.strip());
+            if (text == null || text.isBlank()) {
+                return Optional.empty();
+            }
+            boolean cut = response.finishReason() == FinishReason.LENGTH;
+            return Optional.of(cut ? text.strip() + "\n\n" + CUT_NOTE : text.strip());
         } catch (ServiceException e) {
             LOG.warn("Audio of tenant {} could not be transcribed: {}", tenant.id(), e.getMessage());
             return Optional.empty();

@@ -55,7 +55,9 @@ Base paths `Backend/src/main/java/de/alpdesk/` (below `…/`), tests `Backend/sr
 Starting points for the inventory (not its scope - every provider call counts, found by reading the callers):
 `grep -rn "usage\.record" Backend/src/main/java` and
 `grep -rln "AiModels" Backend/src/main/java`. One billed call is no model's: the web search
-(`…/services/tools/{WebSearchTool,TavilySearch}.java` - Tavily, the only call outside `AiModels`), a catalog entry of
+(`…/services/tools/{TenantWebSearch,TavilySearch}.java` - Tavily, the only call outside `AiModels`; two callers: the
+chat's `WebSearchTool` and the MCP server's `web_search`, `…/services/mcp/WebMcpTools.java`, of no user and without a
+limit of searches), a catalog entry of
 kind `WEB_SEARCH` priced per 1,000 searches, recorded by `UsageService.recordSearches` (the searches as input tokens).
 The reranker (`AiModels.rerank` through `TeiScoringModel`, called by `KnowledgeSearch.rerank` - ai-features.md
 "Reranking") is a provider call too: one per search of a tenant with a reranker, recorded by `UsageService.record`
@@ -72,7 +74,8 @@ asserting on usage: `grep -rln "usage" Backend/src/test/groovy`); frontend `util
 ## Key questions (every agent keeps them in mind; the report answers each one explicitly)
 
 1. **Is every provider call recorded exactly once?** Chat rounds (streamed and not, every tool round), conversation
-   titles, embedding of documents, embedding of search queries, scans and images, audio transcription, the MCP server's
+   titles, embedding of documents, embedding of search queries, scans and images (a TIFF one call per page, up to
+   200 for a document and 20 in the chat - each recorded), audio transcription, the MCP server's
    answers (`ask_assistant`) and its searches (`search_knowledge` embeds the query once and calls no chat model;
    `read_document` calls no provider), the API's answers without history, a scheduled task's agent, verify and prompt steps (every round, the
    second try after a broken answer too), its `extract` step (one call per document, the second round too, `knowledge:
@@ -108,13 +111,16 @@ asserting on usage: `grep -rln "usage" Backend/src/test/groovy`); frontend `util
    bills it), none for a failed or refused one, at the entry's price per 1,000 searches and its key source; the
    tenant's own Tavily key before the admin's global one, the global one only with `globalKeysAllowed`; the catalog
    keeps `WEB_SEARCH` and `TAVILY` together (API, check constraint, dialog); the usage pages count searches as calls,
-   never as tokens (`usageTotals`), and a tenant's model lists (chat, embedding, `/api/v1/models`) never show it.
+   never as tokens (`usageTotals`); a search an MCP client made itself (`web_search` at `/mcp`) is recorded the same
+   way, without a user; and a tenant's model lists (chat, embedding, `/api/v1/models`) never show it.
 8. **Is a call priced as the provider bills it?** The tier chosen by the prompt's whole length (input plus cache read
    plus cache write) and then for all of the call's tokens; a cache price left out being the input price of the call's
    tier; the catalog refusing a tier that is not whole (`model.tierIncomplete`); the dialog sending only what it
    shows; nothing priced differently in the usage, a run's cost and the frontend's sums.
 9. **Is prompt caching asked where it pays and nowhere else?** Every round of the agent loop under one key per answer
-   (Anthropic `cacheAutomatically`, Bedrock a cache point after the last user message, OpenAI `promptCacheKey`), the
+   (Anthropic `cacheAutomatically`, Bedrock a cache point after the last user message - only for a model whose
+   catalog entry has "Caches the prompt" on (`ai_model.caches_prompt`, on by default; off for a Bedrock model that
+   refuses cache points, which otherwise reads like a refused key) -, OpenAI `promptCacheKey`), the
    model seeing the same messages and tools; single
    calls with no next round (titles, transcripts, scans, images, drafts, embeddings) never cached; Gemini and own servers
    sent nothing for it; privacy.md saying what Anthropic keeps and how long.

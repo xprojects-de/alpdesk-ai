@@ -18,6 +18,8 @@ import reactor.core.scheduler.Schedulers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * The tenant's MCP server goes by the tenant's brand - the name of the look shown for the tenant, e.g. "Muster AI"
@@ -34,6 +36,10 @@ import java.util.Map;
 public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessServerHandler> {
 
     private static final Logger LOG = LoggerFactory.getLogger(BrandedMcpServer.class);
+    /** Our own tools - each offered to a key only by its switches ({@link McpKeyService#toolsOf}). */
+    private static final Set<String> OWN_TOOLS = Set.of(AssistantMcpTools.ASK_ASSISTANT, AssistantMcpTools.LIST_TEMPLATES,
+            KnowledgeMcpTools.SEARCH_KNOWLEDGE, KnowledgeMcpTools.LIST_DOCUMENTS, KnowledgeMcpTools.READ_DOCUMENT,
+            WebMcpTools.WEB_SEARCH, TaskMcpTools.LIST_TASKS, TaskMcpTools.RUN_TASK, TaskMcpTools.TASK_RUN);
 
     // A provider: a listener is created together with the bean it listens to, at start - the branding, its repository
     // and the data source are only needed with the first request.
@@ -73,6 +79,12 @@ public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessSe
                     // The software is asked over HTTP, for up to app.ai.timeout - off the event loop.
                     return Mono.fromCallable(() -> passedThroughCall(context, request))
                             .subscribeOn(Schedulers.boundedElastic());
+                }
+                if (isOwnCall(request)) {
+                    // The key's switches are read from the database - off the event loop.
+                    return Mono.fromCallable(() -> notOffered(context, request)).subscribeOn(Schedulers.boundedElastic())
+                            .flatMap(refusal -> refusal.<Mono<McpSchema.JSONRPCResponse>>map(Mono::just)
+                                    .orElseGet(() -> sdk.handleRequest(context, request)));
                 }
                 return sdk.handleRequest(context, request).flatMap(response -> branded(context, request, response));
             }
@@ -141,6 +153,34 @@ public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessSe
         }
     }
 
+    private static boolean isOwnCall(McpSchema.JSONRPCRequest request) {
+        return McpSchema.METHOD_TOOLS_CALL.equals(request.method())
+                && request.params() instanceof Map<?, ?> params
+                && params.get("name") instanceof String name
+                && OWN_TOOLS.contains(name);
+    }
+
+    /**
+     * The answer to a call of one of our tools the key is not offered - switched off for it, or a task tool without a
+     * task: the same tool error as for a passed-through name the key does not have. Empty: the tool is the key's, the
+     * SDK answers. A failure of ours (the database) is a tool error too, never a JSON-RPC error.
+     */
+    private Optional<McpSchema.JSONRPCResponse> notOffered(McpTransportContext context, McpSchema.JSONRPCRequest request) {
+        String name = (String) ((Map<?, ?>) request.params()).get("name");
+        try {
+            if (keys.get().toolsOf(AssistantMcpTools.mcpKeyId(context)).contains(name)) {
+                return Optional.empty();
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("The MCP tool {} of tenant {} failed: {}", name, AssistantMcpTools.tenantId(context),
+                    e.getClass().getSimpleName());
+            return Optional.of(McpSchema.JSONRPCResponse.result(request.id(),
+                    toolError("The tool " + name + " failed - try again later")));
+        }
+        return Optional.of(McpSchema.JSONRPCResponse.result(request.id(), toolError("Unknown tool: " + name
+                + " - it is not offered to this key (any more); list the tools again")));
+    }
+
     private static boolean isPassedThroughCall(McpSchema.JSONRPCRequest request) {
         return McpSchema.METHOD_TOOLS_CALL.equals(request.method())
                 && request.params() instanceof Map<?, ?> params
@@ -183,10 +223,12 @@ public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessSe
         Long tenantId = AssistantMcpTools.tenantId(context);
         Long mcpKeyId = AssistantMcpTools.mcpKeyId(context);
         if (McpSchema.METHOD_PROMPT_LIST.equals(request.method())) {
-            McpSchema.ListPromptsResult own = prompts.get().list(tenantId, brand(context));
-            List<McpSchema.Prompt> all = new ArrayList<>(own.prompts());
+            List<McpSchema.Prompt> all = new ArrayList<>();
+            if (offersTemplates(mcpKeyId)) {
+                all.addAll(prompts.get().list(tenantId, brand(context)).prompts());
+            }
             all.addAll(software.get().prompts(tenantId, mcpKeyId));
-            return McpSchema.JSONRPCResponse.result(request.id(), new McpSchema.ListPromptsResult(all, own.nextCursor()));
+            return McpSchema.JSONRPCResponse.result(request.id(), new McpSchema.ListPromptsResult(all, null));
         }
         Map<?, ?> params = request.params() instanceof Map<?, ?> map ? map : Map.of();
         String name = params.get("name") instanceof String given ? given : "";
@@ -195,13 +237,22 @@ public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessSe
         if (SoftwareMcpProxy.isPassedThrough(name)) {
             return passedThroughPrompt(request, tenantId, mcpKeyId, name, arguments);
         }
-        return McpSchema.JSONRPCResponse.result(request.id(), templatePrompt(context, tenantId, name, arguments));
+        return McpSchema.JSONRPCResponse.result(request.id(), templatePrompt(context, tenantId, mcpKeyId, name, arguments));
+    }
+
+    /** The templates as prompts go with list_templates: none for a key that may not ask, or while an agent answers. */
+    private boolean offersTemplates(Long mcpKeyId) {
+        return keys.get().toolsOf(mcpKeyId).contains(AssistantMcpTools.LIST_TEMPLATES);
     }
 
     /** A template's prompt - a failure of ours (the database) is the prompt's text too, like a passed-through one's. */
-    private McpSchema.GetPromptResult templatePrompt(McpTransportContext context, Long tenantId, String name,
-                                                     @Nullable Map<String, Object> arguments) {
+    private McpSchema.GetPromptResult templatePrompt(McpTransportContext context, Long tenantId, Long mcpKeyId,
+                                                     String name, @Nullable Map<String, Object> arguments) {
         try {
+            if (!offersTemplates(mcpKeyId)) {
+                return promptFailed(name, "Unknown prompt: " + name + " - it is not offered to this key (any more); "
+                        + "list the prompts again");
+            }
             return prompts.get().get(tenantId, brand(context), name, arguments);
         } catch (RuntimeException e) {
             LOG.warn("The prompt {} of tenant {} failed: {}", name, tenantId, e.getClass().getSimpleName());
@@ -241,16 +292,20 @@ public class BrandedMcpServer implements BeanCreatedEventListener<McpStatelessSe
      */
     private Object branded(McpTransportContext context, Object result, String brand) {
         Long keyId = AssistantMcpTools.mcpKeyId(context);
+        Set<String> offered = keys.get().toolsOf(keyId);
+        // What the assistant does beyond the documents is said only where the key may ask it.
+        String offer = offered.contains(AssistantMcpTools.ASK_ASSISTANT) ? offer(keyId) : null;
         return switch (result) {
             case McpSchema.InitializeResult initialize -> new McpSchema.InitializeResult(initialize.protocolVersion(),
                     withPrompts(initialize.capabilities(), resources.get().offered(AssistantMcpTools.tenantId(context),
                             keyId)), new McpSchema.Implementation(brand,
-                    initialize.serverInfo().version()), AssistantMcpTools.knows(description(keyId), offer(keyId))
-                    + AssistantMcpTools.instructions(brand) + software.get()
+                    initialize.serverInfo().version()), AssistantMcpTools.knows(description(keyId), offer)
+                    + AssistantMcpTools.instructions(brand, offered) + software.get()
                     .instructions(AssistantMcpTools.tenantId(context), keyId),
                     initialize.meta());
             case McpSchema.ListToolsResult list -> new McpSchema.ListToolsResult(withPassedThrough(context,
-                    AssistantMcpTools.branded(list.tools(), brand, description(keyId), offer(keyId))),
+                    AssistantMcpTools.branded(list.tools().stream().filter(tool -> offered.contains(tool.name())).toList(),
+                            brand, description(keyId), offer)),
                     list.nextCursor(), list.meta());
             default -> result;
         };

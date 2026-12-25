@@ -36,7 +36,7 @@ public record TenantMcpKey(
         /** Hex SHA-256 of the full key. */
         String keyHash,
 
-        /** Whether the questions asked with it may search the web. */
+        /** Whether the questions asked with it may search the web - and its MCP client itself, with web_search. */
         boolean webSearch,
 
         /** It opens /mcp (Claude Code, Copilot, another chat's connection). */
@@ -44,6 +44,15 @@ public record TenantMcpKey(
 
         /** It opens /a2a: the tenant's assistant as an A2A agent (docs/architecture/a2a.md). */
         boolean a2a,
+
+        /** At /mcp it is offered ask_assistant, list_templates and the tenant's templates as prompts. */
+        boolean asksAssistant,
+
+        /** At /mcp it is offered search_knowledge (and read_document). */
+        boolean searchesKnowledge,
+
+        /** At /mcp it is offered list_documents (and read_document). */
+        boolean listsDocuments,
 
         Instant createdAt,
 

@@ -29,7 +29,9 @@ and, for running an installation, [Backend/podman/public/README.md](Backend/podm
   software (`/api/v1/documents`) or synced from a folder of a file store (knowledge sources) and embedded
   automatically; Apache Tika extracts their text internally - it is not offered as an endpoint of its own (decided
   6 October 2026). Only an agreed list of file types is read (PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX,
-  ODS, CSV), recognised by content; images and scanned pages are read by the catalog's image model before embedding.
+  ODS, CSV, and the old DOC, XLS, PPT and the mails EML, MSG - attachments named, not read - since 21 December 2026),
+  recognised by content; images (PNG, JPEG, GIF, BMP, and TIFF page by page since 21 December 2026) and scanned pages
+  are read by the catalog's image model before embedding.
 
 Earlier versions used ChromaDB; pgvector replaces it.
 
@@ -526,7 +528,8 @@ de.alpdesk
 │   ├── document/      DocumentService, DocumentTextExtractor (Tika, allowed types), DocumentIndexer (background
 │   │                  embedding), TenantEmbeddings (pgvector store), KnowledgeSearch (the search rules, the
 │   │                  reranking of its candidates),
-│   │                  DocumentArchive (ZIP import), ScanReader + DocumentImages (images and scans),
+│   │                  DocumentArchive (ZIP import), ScanReader + DocumentImages (images and scans), MailDocument
+│   │                  (.eml and .msg: header block and text, attachments named),
 │   │                  KnowledgeAreaService + KnowledgeScope (knowledge areas: who finds which documents),
 │   │                  KnowledgeSourceService, SourceSync (a run: list, read, delete), SourceScheduler (knowledge
 │   │                  sources: a file store's folder synced into the knowledge)
@@ -540,7 +543,8 @@ de.alpdesk
 │   │                  a document found), ReadFileTool, CreateFileTool, CreateImageTool (the image model),
 │   │                  SearchFileTool + ReadFileLinesTool (large files sent with a question, ExploredFile),
 │   │                  RunPythonTool + RunShellTool + CodeSessions (code in the sandbox, one session per answer);
-│   │                  WebSearchTool (web_search), WebSearchAccess (who may: group, API key, MCP server), TavilySearch
+│   │                  WebSearchTool (web_search), WebSearchAccess (who may: group, API key, MCP server),
+│   │                  TenantWebSearch (one search: the tenant's entry and key, the usage, the pages as text), TavilySearch
 │   │                  (the one class that knows Tavily, langchain4j's TavilyWebSearchEngine)
 │   ├── docsite/       DocSiteService (the handbook's websites: upload, replace, who reads which, the files),
 │   │                  DocSiteTokens (the signed short-lived address)
@@ -569,6 +573,7 @@ de.alpdesk
 │   │                  AuthorizationServer
 │   ├── mcp/           AssistantMcpTools (the MCP server's tools, flat schemas; the answer's files as resources),
 │   │                  KnowledgeMcpTools (search_knowledge, read_document: the client's model searches and reads itself),
+│   │                  WebMcpTools (web_search: the tenant's web search for a key with web search),
 │   │                  AssistantMcpPrompts (the tenant's templates as prompts), BrandedMcpServer (the tenant's
 │   │                  brand in initialize and tools/list, prompts/list and prompts/get), McpKeyService (the key's
 │   │                  areas and software); SoftwareMcpProxy (the key's connected software passed through to MCP
@@ -602,7 +607,8 @@ de.alpdesk
 │   │                     KnowledgeSourceRepository (management database, Micronaut Data)
 │   └── monitoring/    DailyReportRepository (the daily report's read-only queries: management and tenant databases)
 ├── storage/           FileStorage, LocalFileStorage (the chat's files - app.storage.*)
-├── mail/              MailSender (SMTP, app.mail.*), MailTemplate (the HTML building blocks under resources/mail/)
+├── mail/              MailSender (SMTP, app.mail.*), MailTemplate (the HTML building blocks under resources/mail/);
+│                      MailText + MimeMail (a received mail as text - one layout for a mailbox's mail.txt, .eml and .msg)
 ├── logging/           RecentLogAppender (the last warnings and errors in memory, appender RECENT in logback.xml)
 ├── dto/
 │   ├── common/        ErrorResponse, VersionResponse

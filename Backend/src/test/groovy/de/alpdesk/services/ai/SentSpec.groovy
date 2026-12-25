@@ -122,6 +122,6 @@ class SentSpec extends Specification {
                                  Integer maxOutputTokens = null) {
         new AiModel(1L, provider, ModelKind.CHAT, "m", "M", null, BigDecimal.ONE, BigDecimal.ONE, true, false, false,
                 false, false, takesTemperature, steersReasoning, true, null, null, null, null, null, maxOutputTokens,
-                null, null, null, null, null, null, null, Instant.now(), Instant.now())
+                null, null, null, null, null, null, null, true, Instant.now(), Instant.now())
     }
 }

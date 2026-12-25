@@ -23,10 +23,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Reads what Tika cannot (docs/architecture/ai-features.md "Images and scans"): an image, and the pages of a PDF with
- * (almost) no text - a scan, handwritten notes, a slide that is mostly a drawing. The catalog's scan reader (a chat
- * model, all of them see images) transcribes each such page and describes what it shows; its text replaces the page's
- * before the document is embedded. One model call per image or page, recorded as usage.
+ * Reads what Tika cannot (docs/architecture/ai-features.md "Images and scans"): an image, the pages of a TIFF, and the
+ * pages of a PDF with (almost) no text - a scan, handwritten notes, a slide that is mostly a drawing. The catalog's scan
+ * reader (a chat model, all of them see images) transcribes each such page and describes what it shows; its text
+ * replaces the page's before the document is embedded. One model call per image or page, recorded as usage.
  */
 @Singleton
 public class ScanReader {
@@ -36,8 +36,10 @@ public class ScanReader {
     static final int MIN_PAGE_TEXT = 200;
     /** The pages of one document read by the model at most - beyond, only their text counts. */
     static final int MAX_READ_PAGES = 200;
-    /** Opens each page of a PDF in the text read: "--- Page 3 ---". */
+    /** Opens each page of a PDF and of a TIFF of several pages in the text read: "--- Page 3 ---". */
     static final String PAGE_MARKER = "--- Page ";
+    /** A TIFF's page that cannot be decoded, in place of its reading. */
+    static final String PAGE_NOT_READ = "(This page could not be read.)";
     private static final String INSTRUCTIONS = """
             You turn an image from a company's documents into text for its knowledge base - a scanned page, handwritten
             notes, a slide, a photo of a whiteboard or of a situation.
@@ -65,7 +67,7 @@ public class ScanReader {
         return DocumentImages.pageTexts(content).stream().anyMatch(page -> page.length() < MIN_PAGE_TEXT);
     }
 
-    /** The document's text with its images read: the image's reading, or the PDF page by page. */
+    /** The document's text with its images read: the image's reading, or the TIFF's or the PDF's page by page. */
     public String read(Tenant tenant, AiModel model, ResolvedKey key, String contentType, String fileName, byte[] content) {
         return read(tenant, model, key, contentType, fileName, content, new Spent());
     }
@@ -74,8 +76,7 @@ public class ScanReader {
     public String read(Tenant tenant, AiModel model, ResolvedKey key, String contentType, String fileName, byte[] content,
                        Spent spent) {
         if (DocumentImages.IMAGES.contains(contentType)) {
-            return describe(tenant, model, key, "The image \"" + fileName + "\"", DocumentImages.imageAsJpeg(content),
-                    spent);
+            return readImage(tenant, model, key, fileName, content, spent);
         }
         List<String> pages = DocumentImages.pageTexts(content);
         StringBuilder text = new StringBuilder();
@@ -91,6 +92,56 @@ public class ScanReader {
                 }
             }
             text.append(PAGE_MARKER).append(page).append(" ---\n").append(pageText).append("\n\n");
+        }
+        return text.toString().strip();
+    }
+
+    /**
+     * An image of one page as a whole - like any other image, without a page marker. A TIFF of several pages page by
+     * page, decoded one at a time, at most {@link #MAX_READ_PAGES}; the pages after them are named as not read.
+     */
+    private String readImage(Tenant tenant, AiModel model, ResolvedKey key, String fileName, byte[] content,
+                             Spent spent) {
+        try (DocumentImages.ImagePages pages = DocumentImages.pages(content)) {
+            if (pages.count() == 1) {
+                return describe(tenant, model, key, "The image \"" + fileName + "\"", pages.pageAsJpeg(1), spent);
+            }
+            return readPages(tenant, model, key, fileName, pages, spent);
+        }
+    }
+
+    /**
+     * A page that cannot be decoded (a compression Java does not read, a broken or too large page) says so in the text
+     * and the others are read: one page must not fail the whole document, like a PDF's page PDFBox cannot draw. A TIFF
+     * without one readable page fails like an unreadable image - before any page is paid.
+     */
+    private String readPages(Tenant tenant, AiModel model, ResolvedKey key, String fileName,
+                             DocumentImages.ImagePages pages, Spent spent) {
+        StringBuilder text = new StringBuilder();
+        ServiceException firstRefusal = null;
+        int read = 0;
+        int last = Math.min(pages.count(), MAX_READ_PAGES);
+        for (int page = 1; page <= last; page++) {
+            text.append(PAGE_MARKER).append(page).append(" ---\n");
+            byte[] jpeg;
+            try {
+                jpeg = pages.pageAsJpeg(page);
+            } catch (ServiceException e) {
+                LOG.warn("Page {} of a document of tenant {} is not read: {}", page, tenant.id(), e.getMessage());
+                firstRefusal = firstRefusal == null ? e : firstRefusal;
+                text.append(PAGE_NOT_READ).append("\n\n");
+                continue;
+            }
+            text.append(describe(tenant, model, key, "Page " + page + " of \"" + fileName + "\"", jpeg, spent))
+                    .append("\n\n");
+            read++;
+        }
+        if (read == 0) {
+            throw firstRefusal;
+        }
+        if (pages.count() > MAX_READ_PAGES) {
+            text.append("--- Pages ").append(MAX_READ_PAGES + 1).append(" to ").append(pages.count())
+                    .append(" not read: a document is read up to page ").append(MAX_READ_PAGES).append(" ---");
         }
         return text.toString().strip();
     }

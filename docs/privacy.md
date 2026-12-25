@@ -99,8 +99,13 @@ Every model call sends data to the provider of the model in use:
   the model may also search the company knowledge (not the areas). The rows are kept with the run; a `send_mail` step
   taking them mails the unclear rows with the documents' names and why. A `write_file` step writes the rows into a CSV
   of the tenant's own store - kept there as long as the tenant keeps the file; Zirmo never deletes it.
+- **Mails filed as documents** (`.eml`, `.msg` - uploaded, pushed, imported or from a knowledge source; since
+  21 December 2026): a mail holds names and e-mail addresses of third parties. Its sender, recipients (To, Cc), date,
+  subject and text go into the knowledge - stored in the tenant's database and, embedded, to the embedding provider
+  like any document's text; its attachments are not read, only their file names go in. Whoever fills a knowledge area
+  decides whether a mail belongs there - there is no switch per tenant.
 - **A mailbox as a file store** (IMAP): its messages' attachments and texts (`mail.txt`: sender, recipients, date,
-  subject, the text) are read like files - by a task's `read_documents` step (to the models as above) or by a knowledge
+  subject, the text - the same layout as a mail filed as a document) are read like files - by a task's `read_documents` step (to the models as above) or by a knowledge
   source, which embeds them into the company knowledge or an area. A message older than the store's days drops out of
   the listing, and a knowledge source then deletes its documents: the days are how long mails stay in the knowledge.
   The mailbox itself is never changed. Checking the store signs in and shows whoever checks the date and
@@ -122,6 +127,10 @@ Every model call sends data to the provider of the model in use:
   does cannot be guaranteed - a model may still carry a word of a document (a product name) into a query. The pages
   found go to the chat model like a document's excerpts, and their addresses are shown as the answer's sources; the
   usage records the number of searches.
+- **A web search by an MCP client** (only with an MCP key whose web search a tenant admin turned on): the client's
+  own model - Claude Code, Copilot - calls the MCP server's tool `web_search`, and the query it wrote goes to Tavily
+  the same way. Zirmo sends nothing else along and does not see what the client's model has read before; how often
+  it searches is the client's matter. The usage records every search; the queries are not stored.
 - **A search with a reranker** (only where the admin assigned one to the tenant and the tenant chose it) sends the
   question and the passages the search found - up to 40, from the asker's documents only - to the reranker's server,
   an own server the operator runs (e.g. Text Embeddings Inference in the app's network); it keeps nothing and answers only
@@ -134,7 +143,8 @@ Every model call sends data to the provider of the model in use:
   client using that key, in the server's instructions and its tool descriptions.
 - **A search through the MCP server** (`search_knowledge`, `read_document`) sends the passages found and the parts of
   documents read - with the documents' paths and ids - to that MCP client, from the company knowledge and the areas
-  of the MCP key it was asked with. The client's own model reads them: with claude.ai, Claude Desktop or Cowork they reach
+  of the MCP key it was asked with. Its list (`list_documents`) sends the paths,
+  ids, lengths and dates of the last change of those documents, and the names of the key's areas. The client's own model reads them: with claude.ai, Claude Desktop or Cowork they reach
   Anthropic under the plan of whoever added the connector. Only the search query is embedded (by the tenant's
   embedding model); nothing of it is stored but the usage.
 - **Connected software passed through to an MCP client** (a connection switched "Direkt an MCP-Clients", given to

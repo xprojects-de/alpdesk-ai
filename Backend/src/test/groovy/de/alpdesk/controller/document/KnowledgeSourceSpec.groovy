@@ -2,7 +2,11 @@ package de.alpdesk.controller.document
 
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.document.MimeMails
+import de.alpdesk.services.document.OldOffice
+import de.alpdesk.services.document.OutlookMail
 import de.alpdesk.services.document.SourceApi
+import de.alpdesk.services.document.Tiffs
 import de.alpdesk.services.document.SourceSync
 import de.alpdesk.services.task.FakeStoreClient
 import io.micronaut.context.annotation.Property
@@ -93,6 +97,59 @@ class KnowledgeSourceSpec extends Specification {
         documents["Projekte/2025/angebot.txt"].folder == "Projekte/2025"
     }
 
+    def "a source reads the old Office files by their extensions - .doc, .xls, .ppt, in any case"() {
+        given:
+        def setup = sources.tenant()
+        String base = setup.base
+        fake.put("${base}/wartungsplan.doc", OldOffice.doc())
+        fake.put("${base}/Preise/PREISE.XLS", OldOffice.xls())
+        fake.put("${base}/schulung.ppt", OldOffice.ppt())
+        sources.write("${base}/archiv.zip", "not read")
+
+        when:
+        def source = sources.source(setup)
+
+        then:
+        source.openFiles == 3
+        source.lastSkipped == 1
+
+        when:
+        def done = sources.run(setup.token, source.id)
+        def documents = sources.documents(setup.token, source.id)
+
+        then:
+        done.lastAdded == 3
+        documents.keySet() == ["wartungsplan.doc", "Preise/PREISE.XLS", "schulung.ppt"] as Set
+        documents.values().every { it.status == "READY" }
+        models.embeddings.any { embedded -> embedded.texts.any { it.contains("Schulung Wärmepumpe") } }
+    }
+
+    def "a source reads mails by their extensions - .eml and .msg, in any case"() {
+        given:
+        def setup = sources.tenant()
+        String base = setup.base
+        fake.put("${base}/Post/wartung.eml", MimeMails.eml(text: "Der Brenner wird im April gewartet."))
+        fake.put("${base}/Post/WARTUNG.MSG", OutlookMail.msg(subject: "Wartung der Anlage", from: ["Anna Beispiel", "anna@musterfirma.example.com"], body: "Der Kompressor wird im Mai gewartet."))
+        sources.write("${base}/Post/wartung.mbox", "not read")
+
+        when:
+        def source = sources.source(setup)
+
+        then:
+        source.openFiles == 2
+        source.lastSkipped == 1
+
+        when:
+        def done = sources.run(setup.token, source.id)
+        def documents = sources.documents(setup.token, source.id)
+
+        then:
+        done.lastAdded == 2
+        documents.keySet() == ["Post/wartung.eml", "Post/WARTUNG.MSG"] as Set
+        documents.values().every { it.status == "READY" }
+        models.embeddings.any { embedded -> embedded.texts.any { it.contains("Der Kompressor wird im Mai gewartet.") } }
+    }
+
     def "a changed file is embedded again, a touched one not, a vanished one is deleted"() {
         given:
         def setup = sources.tenant()
@@ -129,6 +186,55 @@ class KnowledgeSourceSpec extends Specification {
         again.lastAdded == 0
         again.lastChanged == 0
         models.embeddings.isEmpty()
+    }
+
+    def "a scheduled run that finds the folder empty deletes nothing and says so; a run by hand deletes"() {
+        given: "a source with two documents"
+        def setup = sources.tenant()
+        String base = setup.base
+        sources.write("${base}/a.txt", "Erste Datei. " + TEXT * 5)
+        sources.write("${base}/b.txt", "Zweite Datei. " + TEXT * 5)
+        def source = sources.source(setup)
+        sources.run(setup.token, source.id)
+
+        when: "the folder answers empty - renamed in a bucket, a drive not mounted - and the schedule comes"
+        fake.files.remove("${base}/a.txt".toString())
+        fake.files.remove("${base}/b.txt".toString())
+        sync.run(setup.tenant.id as Long, source.id as Long, SourceSync.Kind.SCHEDULED)
+        def scheduled = sources.await(setup.token, source.id)
+
+        then: "its documents stay, and the source shows why"
+        scheduled.lastError == "source.folderEmpty"
+        scheduled.lastDeleted == 0
+        sources.documents(setup.token, source.id).keySet() == ["a.txt", "b.txt"] as Set
+
+        when: "someone who saw that starts it by hand: the folder is meant to be empty"
+        def byHand = sources.run(setup.token, source.id)
+
+        then:
+        byHand.lastError == null
+        byHand.lastDeleted == 2
+        sources.documents(setup.token, source.id).isEmpty()
+    }
+
+    def "a scheduled run deletes the documents of vanished files while the folder still holds a file"() {
+        given:
+        def setup = sources.tenant()
+        String base = setup.base
+        sources.write("${base}/a.txt", "Erste Datei. " + TEXT * 5)
+        sources.write("${base}/b.txt", "Zweite Datei. " + TEXT * 5)
+        def source = sources.source(setup)
+        sources.run(setup.token, source.id)
+
+        when:
+        fake.files.remove("${base}/b.txt".toString())
+        sync.run(setup.tenant.id as Long, source.id as Long, SourceSync.Kind.SCHEDULED)
+        def scheduled = sources.await(setup.token, source.id)
+
+        then:
+        scheduled.lastError == null
+        scheduled.lastDeleted == 1
+        sources.documents(setup.token, source.id).keySet() == ["a.txt"] as Set
     }
 
     def "a refused file is remembered and not read again until it changes"() {
@@ -220,6 +326,33 @@ class KnowledgeSourceSpec extends Specification {
         second.lastAdded == 1
         second.lastRefused == 0
         sources.documents(setup.token, source.id).keySet() == ["scan.pdf"] as Set
+    }
+
+    def "a source leaves TIFFs out while the tenant has no image model - with one it reads them page by page"() {
+        given:
+        def setup = sources.tenant()
+        String base = setup.base
+        fake.put("${base}/fax.tif", Tiffs.pages(2))
+        fake.put("${base}/Scans/LIEFERSCHEIN.TIFF", Tiffs.pages(1, Tiffs.LZW))
+
+        when:
+        def source = sources.source(setup)
+
+        then: "left out by their extension - not read, not refused"
+        source.openFiles == 0
+        source.lastSkipped == 2
+
+        when: "the tenant gets an image model"
+        api.call(setup.token, "PUT", "/tenant/admin/provider-keys/GEMINI", [apiKey: "own-gemini-key-12"])
+        api.allow(setup.tenant.id, api.chatModel("GEMINI", [readsScans: true]))
+        def done = sources.run(setup.token, source.id)
+        def documents = sources.documents(setup.token, source.id)
+
+        then: "one call of the image model per page"
+        done.lastAdded == 2
+        documents.keySet() == ["fax.tif", "Scans/LIEFERSCHEIN.TIFF"] as Set
+        documents.values().every { it.status == "READY" && it.contentType == "image/tiff" }
+        models.chats.size() == 3
     }
 
     def "a file over 50 MB and a path over 500 characters are refused without reading them"() {

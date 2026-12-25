@@ -30,6 +30,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -39,17 +41,19 @@ import java.util.Set;
 
 /**
  * Images for a model to look at - the chat's files (services.chat.ChatFileReader) and the company's documents
- * ({@link ScanReader}): an image or a PDF page as a JPEG of at most {@link #MAX_EDGE} pixels, and a PDF's text page by
- * page, to tell the pages with text from the scanned ones.
+ * ({@link ScanReader}): an image, a page of a TIFF or a PDF page as a JPEG of at most {@link #MAX_EDGE} pixels, and a
+ * PDF's text page by page, to tell the pages with text from the scanned ones.
  */
 public final class DocumentImages {
 
     /** The longest edge of an image sent to a model: larger ones only cost tokens (the providers scale them down). */
     public static final int MAX_EDGE = 2048;
+    /** A TIFF - a scan, often of several pages (decided 21 December 2026): read page by page ({@link #pages}). */
+    public static final String TIFF = "image/tiff";
     /** The image types Java reads without a plugin. WebP and HEIC would need one - not supported. */
-    public static final Set<String> IMAGES = Set.of("image/png", "image/jpeg", "image/gif", "image/bmp");
+    public static final Set<String> IMAGES = Set.of("image/png", "image/jpeg", "image/gif", "image/bmp", TIFF);
     /** Their file name extensions - a knowledge source reads images only when the tenant's image model reads them. */
-    public static final Set<String> EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "bmp");
+    public static final Set<String> EXTENSIONS = Set.of("png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff");
     private static final float RENDER_DPI = 120;
     /**
      * The most pixels an image may declare - above any camera's. A few kilobytes of PNG may declare 40,000 x 40,000
@@ -62,29 +66,60 @@ public final class DocumentImages {
      */
     private static final long MAX_PDF_IMAGE_PIXELS = 40_000_000L;
     private static final float JPEG_QUALITY = 0.85f;
+    /**
+     * The most bytes one strip or tile of a TIFF page may decode to. Java's TIFF reader decodes a strip whole before it
+     * takes every n-th pixel, and a scanner often stores a page as one strip: an A4 page at 600 dpi in colour is about
+     * 105 MB. A few kilobytes of LZW may declare a strip of gigabytes - refused before it is decoded.
+     */
+    static final long MAX_TIFF_STRIP_BYTES = 128L * 1024 * 1024;
+    /**
+     * The pages of a TIFF counted at most. The count follows the chain of the file's page directories, which a broken
+     * or crafted file may lead in a circle - Java's own count would follow it for ever.
+     */
+    static final int MAX_COUNTED_PAGES = 10_000;
 
     private DocumentImages() {
     }
 
-    /** The image as a JPEG for a model. 400 if it cannot be read or declares more than {@link #MAX_PIXELS}. */
+    /**
+     * The image as a JPEG for a model - of a TIFF its first page. 400 if it cannot be read or declares more than
+     * {@link #MAX_PIXELS}.
+     */
     public static byte[] imageAsJpeg(byte[] content) {
-        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
+        try (ImagePages pages = pages(content)) {
+            return pages.pageAsJpeg(1);
+        }
+    }
+
+    /**
+     * The image's pages, decoded one at a time when asked for - a TIFF of 200 pages is never held whole. Every other
+     * image type has one page (an animated GIF's frames are no pages). Close it. 400 if Java reads no image in it.
+     */
+    public static ImagePages pages(byte[] content) {
+        ImageInputStream input = null;
+        try {
+            if (isBmpHoldingAnotherImage(content)) {
+                throw unreadable();
+            }
+            input = ImageIO.createImageInputStream(new ByteArrayInputStream(content));
             Iterator<ImageReader> readers = input == null ? Collections.emptyIterator() : ImageIO.getImageReaders(input);
             if (!readers.hasNext()) {
-                throw ServiceException.badRequest("image.unreadable", "The image could not be read");
+                throw unreadable();
             }
             ImageReader reader = readers.next();
             try {
-                reader.setInput(input, true, true);
-                return toJpeg(decodedSmall(reader));
-            } finally {
+                reader.setInput(input, false, true);
+            } catch (RuntimeException e) {
                 reader.dispose();
+                throw e;
             }
+            return new ImagePages(input, reader);
         } catch (IOException | RuntimeException e) {
+            closeQuietly(input);
             if (e instanceof ServiceException refused) {
                 throw refused;
             }
-            throw ServiceException.badRequest("image.unreadable", "The image could not be read");
+            throw unreadable();
         }
     }
 
@@ -108,17 +143,120 @@ public final class DocumentImages {
     }
 
     /**
-     * Decoded at about the size a model gets ({@link #MAX_EDGE}): every n-th pixel of a large photo only - its full
-     * size is never held in memory.
+     * A BMP may hold a JPEG or PNG instead of pixels (compression 4 and 5 - made for printers, no program writes one).
+     * Java's reader allocates what the header says that image's data is long, up to 2 GB from a file of 60 bytes, and
+     * decodes it without our limits.
      */
-    private static BufferedImage decodedSmall(ImageReader reader) throws IOException {
-        long width = reader.getWidth(0);
-        long height = reader.getHeight(0);
-        refuseLargerThan(MAX_PIXELS, width, height);
-        int step = (int) Math.max(1, Math.max(width, height) / MAX_EDGE);
-        ImageReadParam parameters = reader.getDefaultReadParam();
-        parameters.setSourceSubsampling(step, step, 0, 0);
-        return reader.read(0, parameters);
+    private static boolean isBmpHoldingAnotherImage(byte[] content) {
+        if (content.length < 34 || content[0] != 'B' || content[1] != 'M') {
+            return false;
+        }
+        int compression = ByteBuffer.wrap(content, 30, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
+        return compression == 4 || compression == 5;
+    }
+
+    private static ServiceException unreadable() {
+        return ServiceException.badRequest("image.unreadable", "The image could not be read");
+    }
+
+    private static void closeQuietly(@Nullable ImageInputStream input) {
+        try {
+            if (input != null) {
+                input.close();
+            }
+        } catch (IOException e) {
+            // A stream over bytes in memory: nothing to release.
+        }
+    }
+
+    /**
+     * The pages of an image ({@link #pages}), each decoded at about the size a model gets ({@link #MAX_EDGE}): every
+     * n-th pixel of a large page only - its full size is never held in memory. One page that cannot be read does not
+     * keep the others from being read.
+     */
+    public static final class ImagePages implements AutoCloseable {
+
+        private final ImageInputStream input;
+        private final ImageReader reader;
+        private final boolean tiff;
+        private int count;
+
+        private ImagePages(ImageInputStream input, ImageReader reader) {
+            this.input = input;
+            this.reader = reader;
+            this.tiff = List.of(reader.getOriginatingProvider().getFormatNames()).contains("tiff");
+        }
+
+        /** The number of pages - of a TIFF counted along its page directories, at most {@link #MAX_COUNTED_PAGES}. */
+        public int count() {
+            if (count == 0) {
+                count = tiff ? countedPages() : 1;
+            }
+            return count;
+        }
+
+        private int countedPages() {
+            int pages = 0;
+            while (pages < MAX_COUNTED_PAGES) {
+                try {
+                    reader.getWidth(pages);
+                } catch (IndexOutOfBoundsException e) {
+                    break;
+                } catch (IOException | RuntimeException e) {
+                    // The page is there, but broken - pageAsJpeg says so when it is read.
+                }
+                pages++;
+            }
+            return Math.max(1, pages);
+        }
+
+        /**
+         * The page (1-based) as a JPEG. 400 if it cannot be decoded (a compression Java does not read, a broken page),
+         * declares more than {@link #MAX_PIXELS} or, in a TIFF, a strip of more than {@link #MAX_TIFF_STRIP_BYTES}.
+         */
+        public byte[] pageAsJpeg(int page) {
+            int index = page - 1;
+            try {
+                long width = reader.getWidth(index);
+                long height = reader.getHeight(index);
+                refuseLargerThan(MAX_PIXELS, width, height);
+                if (tiff) {
+                    refuseLargeStrips(index);
+                }
+                int step = (int) Math.max(1, Math.max(width, height) / MAX_EDGE);
+                ImageReadParam parameters = reader.getDefaultReadParam();
+                parameters.setSourceSubsampling(step, step, 0, 0);
+                return toJpeg(reader.read(index, parameters));
+            } catch (IOException | RuntimeException e) {
+                if (e instanceof ServiceException refused) {
+                    throw refused;
+                }
+                throw unreadable();
+            }
+        }
+
+        private void refuseLargeStrips(int index) throws IOException {
+            long bitsPerPixel = 0;
+            for (int bits : reader.getRawImageType(index).getSampleModel().getSampleSize()) {
+                bitsPerPixel += bits;
+            }
+            // A strip may declare more rows than the page has (RowsPerStrip 65535): it holds the page's at most. A tile
+            // is decoded whole, whatever the page's size.
+            int rows = reader.isImageTiled(index) ? reader.getTileHeight(index)
+                    : Math.min(reader.getTileHeight(index), reader.getHeight(index));
+            long stripBytes = ((long) reader.getTileWidth(index) * bitsPerPixel + 7) / 8 * rows;
+            if (stripBytes > MAX_TIFF_STRIP_BYTES) {
+                long maxMb = MAX_TIFF_STRIP_BYTES / (1024 * 1024);
+                throw ServiceException.badRequest("image.stripTooLarge", "A page of the image is stored in a block of "
+                        + "more than " + maxMb + " MB", Map.of("maxMb", String.valueOf(maxMb)));
+            }
+        }
+
+        @Override
+        public void close() {
+            reader.dispose();
+            closeQuietly(input);
+        }
     }
 
     private static void refuseLargerThan(long maxPixels, long width, long height) {
@@ -129,15 +267,22 @@ public final class DocumentImages {
         }
     }
 
-    /** The text of each page of the PDF, in order. 400 if it cannot be read. */
+    /** The text of each page of the PDF, in order, without the character U+0000. 400 if it cannot be read. */
     public static List<String> pageTexts(byte[] pdf) {
         try (PDDocument document = Loader.loadPDF(pdf)) {
             PDFTextStripper stripper = new PDFTextStripper();
             List<String> pages = new ArrayList<>();
-            for (int page = 1; page <= document.getNumberOfPages(); page++) {
+            // The pages there are - the number a PDF gives for them may be anything.
+            int count = 0;
+            for (PDPage ignored : document.getPages()) {
+                count++;
+            }
+            for (int page = 1; page <= count; page++) {
                 stripper.setStartPage(page);
                 stripper.setEndPage(page);
-                pages.add(stripper.getText(document).strip());
+                // A font may name U+0000 for a glyph, which the database stores in no text: replaced, as Tika does for
+                // the text the upload was checked with.
+                pages.add(stripper.getText(document).replace('\u0000', '\uFFFD').strip());
             }
             return pages;
         } catch (IOException | RuntimeException e) {
@@ -180,7 +325,10 @@ public final class DocumentImages {
         return longestEdgeInches <= 0 ? RENDER_DPI : Math.min(RENDER_DPI, MAX_EDGE / longestEdgeInches);
     }
 
-    /** Refuses an image (or its mask) above MAX_PDF_IMAGE_PIXELS before PDFBox decodes it. */
+    /**
+     * Refuses an image (or its mask) before PDFBox decodes it: one that declares more than MAX_PDF_IMAGE_PIXELS, and
+     * one whose data unpacks to more than its declared size needs - PDFBox unpacks all of it into memory.
+     */
     private static final class ImageLimitingRenderer extends PDFRenderer {
 
         ImageLimitingRenderer(PDDocument document) {
@@ -203,8 +351,14 @@ public final class DocumentImages {
         }
 
         private static void refuseLarge(PDImage image) {
-            if (image != null) {
-                refuseLargerThan(MAX_PDF_IMAGE_PIXELS, image.getWidth(), image.getHeight());
+            if (image == null) {
+                return;
+            }
+            refuseLargerThan(MAX_PDF_IMAGE_PIXELS, image.getWidth(), image.getHeight());
+            if (image instanceof PDImageXObject xObject) {
+                // At most 8 bytes a declared pixel (four colours of 16 bits), and 1 MB for a small image.
+                long maxBytes = Math.max(1024 * 1024, (long) image.getWidth() * image.getHeight() * 8);
+                PdfContent.requireModestSize(xObject.getCOSObject(), maxBytes);
             }
         }
     }

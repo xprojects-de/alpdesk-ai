@@ -94,6 +94,8 @@ class FakeAiModels extends AiModels {
     volatile boolean embeddingFails = false
     /** How long each embedding call takes - a tenant's large import keeps the indexer busy (milliseconds). */
     volatile long embeddingDelay = 0
+    /** The embedding calls that began - one that takes long counts from its start, not from its answer. */
+    final AtomicInteger embeddingsBegun = new AtomicInteger()
     /** How many answers of a task's step are no result at all - the step asks once more, then fails. */
     volatile int brokenTaskAnswers = 0
     /** While set, a task's verify step waits for it - a run stays open after its agent step found something. */
@@ -102,6 +104,8 @@ class FakeAiModels extends AiModels {
     volatile CountDownLatch extractHold = null
     /** Called while an audio file is transcribed - a spec looks at what is stored at that moment. */
     volatile Closure whileTranscribing = null
+    /** The transcriber stops at its output limit: the transcript ends mid-sentence. */
+    volatile boolean transcriptCut = false
 
     FakeAiModels(BedrockClients bedrock) {
         super(Duration.ofSeconds(1), 100, new ModelServers(""), bedrock)
@@ -124,10 +128,12 @@ class FakeAiModels extends AiModels {
         imageFails = false
         embeddingFails = false
         embeddingDelay = 0
+        embeddingsBegun.set(0)
         brokenTaskAnswers = 0
         verifyHold = null
         extractHold = null
         whileTranscribing = null
+        transcriptCut = false
     }
 
     /** The answer in pieces of one word (with its space), then the whole response - like a provider streaming it. */
@@ -197,6 +203,10 @@ class FakeAiModels extends AiModels {
         if (tools.isEmpty() && (messages.find { it instanceof SystemMessage } as SystemMessage)?.text()?.startsWith("Transcribe")) {
             int audio = (messages.last() as UserMessage).contents().count { it instanceof dev.langchain4j.data.message.AudioContent } as int
             whileTranscribing?.call()
+            if (transcriptCut) {
+                return ChatResponse.builder().aiMessage(AiMessage.from("Transkript der Aufnahme, das mitten im"))
+                        .tokenUsage(new TokenUsage(1000, 4096)).finishReason(FinishReason.LENGTH).build()
+            }
             return answer("Transkript der Aufnahme (" + audio + " Audio)")
         }
         if (tools.isEmpty() && (messages.find { it instanceof SystemMessage } as SystemMessage)?.text()?.startsWith("You turn an image")) {
@@ -720,8 +730,10 @@ class FakeAiModels extends AiModels {
             throw new ServiceException(HttpStatus.BAD_GATEWAY, "provider.failed", model.provider().name() + " failed - please try again",
                     [name: model.provider().name()])
         }
-        if (embeddingDelay > 0) {
-            Thread.sleep(embeddingDelay)
+        long delay = embeddingDelay
+        embeddingsBegun.incrementAndGet()
+        if (delay > 0) {
+            Thread.sleep(delay)
         }
         embeddings << [model: model.modelName(), apiKey: apiKey, segments: segments.size(), texts: segments*.text()]
         List<Embedding> vectors = segments.collect { vector(it.text(), model.dimension()) }

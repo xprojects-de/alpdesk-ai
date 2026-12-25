@@ -89,6 +89,12 @@ public class ChatFileService {
             Map.entry("image/jpeg", "jpg"),
             Map.entry("image/gif", "gif"),
             Map.entry("image/bmp", "bmp"),
+            Map.entry("image/tiff", "tif"),
+            Map.entry("application/msword", "doc"),
+            Map.entry("application/vnd.ms-excel", "xls"),
+            Map.entry("application/vnd.ms-powerpoint", "ppt"),
+            Map.entry("message/rfc822", "eml"),
+            Map.entry("application/vnd.ms-outlook", "msg"),
             Map.entry("video/mp4", "mp4"),
             Map.entry("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
             Map.entry("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
@@ -362,6 +368,8 @@ public class ChatFileService {
                 text.append(", created by you");
             } else if (file.imageCount() > 0 && !file.contentType().startsWith("image/")) {
                 text.append(", scanned: ").append(file.imageCount()).append(" page images, no text");
+            } else if (file.imageCount() > 1) {
+                text.append(", ").append(file.imageCount()).append(" pages");
             } else if (file.isAudio()) {
                 text.append(transcripts.contains(file.id()) ? ", transcript available" : ", no transcript");
             }
@@ -485,7 +493,7 @@ public class ChatFileService {
         for (int i = 0; i < images.size(); i++) {
             storage.put(storageDir + "image-" + (i + 1) + ".jpg", images.get(i), "image/jpeg");
         }
-        return new PendingFile(name, type, content.length, storageDir, text == null ? null : cutText(text), images.size());
+        return new PendingFile(name, type, content.length, storageDir, text == null ? null : storedText(text), images.size());
     }
 
     /** A returned document or image read like an upload - null for any other file, or one the reader refuses. */
@@ -543,8 +551,13 @@ public class ChatFileService {
         }
     }
 
-    private static String cutText(String text) {
-        return text.length() > MAX_TEXT_CHARACTERS ? text.substring(0, MAX_TEXT_CHARACTERS) : text;
+    /**
+     * A returned file's text as its row keeps it: within the limit, and without the character U+0000 - valid UTF-8
+     * (a log cut off while it was written), but the database stores it in no text. The file itself stays as it came.
+     */
+    private static String storedText(String text) {
+        String cut = text.length() > MAX_TEXT_CHARACTERS ? text.substring(0, MAX_TEXT_CHARACTERS) : text;
+        return cut.replace('\u0000', '\uFFFD');
     }
 
     /**

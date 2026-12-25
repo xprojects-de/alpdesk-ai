@@ -4,9 +4,13 @@
     python3 -I devtools/general-chat-test/walk/make.py
 
 Standard library, plus macOS `say` and `ffmpeg` for the spoken note and the clip (left as they are when one of the two
-is missing). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
+is missing), macOS `textutil` for the old Word file and `sips` and `tiffutil` for the TIFF scan (each left as it is
+without them), and `java` with the backend's POI for the old Excel and PowerPoint files and the Outlook message
+(OldFiles.java; left as they are without Java or before the backend was built once). Everything is invented: Musterfirma, example.com, made-up numbers and markers. Each file carries a marker
 the walk looks for in the answer - a file read wrongly or not at all shows at once.
 """
+import email.message
+import email.policy
 import io
 import pathlib
 import shutil
@@ -102,6 +106,99 @@ def copy(source, name=None):
     shutil.copyfile(source, OUT / (name or source.name))
 
 
+def old_word(name, html):
+    """An old binary Word file (.doc) - written by macOS's textutil from HTML; nothing else here writes one."""
+    if not shutil.which("textutil"):
+        print(f"textutil missing - {name} left as it is")
+        return
+    source = OUT / (name + ".html")
+    source.write_text(html, encoding="utf-8")
+    subprocess.run(["textutil", "-convert", "doc", str(source), "-output", str(OUT / name)], check=True)
+    source.unlink()
+
+
+def simple_pdf(lines):
+    """A PDF of one A4 page with these lines in Helvetica - only for the TIFF scan below, made from it."""
+    content = "BT /F1 18 Tf 50 760 Td 24 TL " + " ".join(f"({line}) '" for line in lines) + " ET"
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> "
+               "/Contents 4 0 R >>",
+               f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out
+
+
+def tiff_scan(name, pages):
+    """A TIFF of several pages, as a scanner or fax files them - each page drawn by macOS's sips (LZW) from a PDF of
+    its lines, joined by tiffutil; nothing else here writes one."""
+    if not shutil.which("sips") or not shutil.which("tiffutil"):
+        print(f"sips or tiffutil missing - {name} left as it is")
+        return
+    parts = []
+    for number, lines in enumerate(pages, 1):
+        source = OUT / f"{name}-{number}.pdf"
+        source.write_bytes(simple_pdf(lines))
+        part = OUT / f"{name}-{number}.tif"
+        subprocess.run(["sips", "-s", "format", "tiff", "-s", "formatOptions", "lzw", str(source), "--out", str(part)],
+                       check=True, stdout=subprocess.DEVNULL)
+        source.unlink()
+        parts.append(part)
+    subprocess.run(["tiffutil", "-cat", *map(str, parts), "-out", str(OUT / name)], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for part in parts:
+        part.unlink()
+
+
+# What OldFiles.java needs on its class path: POI and what POI loads - from Gradle's cache, where a build of the
+# backend put them.
+POI_LIBRARIES = ["poi", "poi-scratchpad", "commons-io", "commons-codec", "commons-collections4", "commons-math3",
+                 "log4j-api"]
+
+
+def newest_jar(artifact):
+    def version(jar):
+        return [int(part) if part.isdigit() else 0 for part in jar.parent.parent.name.replace("-", ".").split(".")]
+
+    cache = pathlib.Path.home() / ".gradle" / "caches" / "modules-2" / "files-2.1"
+    jars = [jar for jar in cache.glob(f"*/{artifact}/*/*/{artifact}-*.jar") if "sources" not in jar.name]
+    return max(jars, key=version, default=None)
+
+
+def old_files():
+    """The old Excel and PowerPoint files and the Outlook message - written by OldFiles.java with POI."""
+    jars = [newest_jar(artifact) for artifact in POI_LIBRARIES]
+    if not shutil.which("java") or None in jars:
+        print("java or the backend's POI missing - the .xls, .ppt and .msg left as they are")
+        return
+    # POI writes the account's name into an Excel file: an invented one, nothing of this machine.
+    subprocess.run(["java", "-Duser.name=Musterfirma", "-Djava.awt.headless=true", "-cp", ":".join(map(str, jars)),
+                    str(HERE / "OldFiles.java"), str(OUT)], check=True)
+
+
+def mail(name, subject, text, attachments):
+    """A mail as an .eml (standard library) - its attachments named in the document, not read."""
+    message = email.message.EmailMessage(policy=email.policy.SMTP)
+    message["From"] = "Anna Beispiel <anna@lieferant.example.com>"
+    message["To"] = "instandhaltung@musterfirma.example.com"
+    message["Cc"] = "Büro Musterfirma <buero@musterfirma.example.com>"
+    message["Date"] = "Sat, 14 Mar 2026 10:30:00 +0100"
+    message["Subject"] = subject
+    message.set_content(text)
+    for file_name, content in attachments.items():
+        message.add_attachment(content, maintype="application", subtype="octet-stream", filename=file_name)
+    message.set_boundary("grenze-rundgang")  # the same file on every run
+    (OUT / name).write_bytes(message.as_bytes())
+
+
 def media():
     """The spoken note and the clip - only where `say` and `ffmpeg` are (macOS with ffmpeg installed)."""
     if not shutil.which("say") or not shutil.which("ffmpeg"):
@@ -138,6 +235,18 @@ def main():
         ["ET-1001", "Dichtung H7", 14, "R3-07"],
         ["ET-1002", "Hydraulikschlauch H7", 3, "R3-09"],
         ["ET-1003", "Sicherungsbolzen RUNDGANG-XLSX", 52, "R1-02"]]))
+    old_word("wartungsintervalle.doc",
+             "<html><head><meta charset=\"utf-8\"></head><body><h1>Wartungsintervalle der Musterfirma</h1>"
+             "<table border=\"1\"><tr><th>Bauteil</th><th>Intervall</th></tr><tr><td>Hydraulikpumpe H7</td>"
+             "<td>alle 18 Monate</td></tr><tr><td>Tragseile Kran 2</td><td>alle 6 Monate</td></tr></table>"
+             "<p>Prüfmarke RUNDGANG-DOC-18.</p></body></html>")
+    mail("wartungsanfrage.eml", "Tausch der Hydraulikpumpe H7",
+         "Guten Tag,\n\ndie Hydraulikpumpe H7 wird am 14. April getauscht. Prüfmarke RUNDGANG-EML-14.\n\nGrüße\nAnna Beispiel\n",
+         {"angebot-pumpe.pdf": b"%PDF-1.4 RUNDGANG-NICHT-GELESEN"})
+    tiff_scan("lieferschein-scan.tif", [
+        ["Lieferschein 2026-118 der Musterfirma", "Seite 1 von 2", "Hydraulikoel HLP 46: 4 Kanister zu 20 Liter"],
+        ["Lieferschein 2026-118 - Seite 2 von 2", "Empfang bestaetigt: Lager Halle 1", "Pruefmarke RUNDGANG-TIF-46"]])
+    old_files()
     text("lieferzeiten.csv", "Lieferant;Artikel;Tage\nMuster Stahl GmbH;Blech 2 mm;9\nBeispiel Hydraulik AG;"
                              "Schlauch H7;21\nProbe Normteile KG;Bolzen;4\n")
     text("geheim-gehaltsband.md",

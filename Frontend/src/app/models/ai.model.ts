@@ -88,6 +88,8 @@ export interface AiModel {
     keyHint: string | null;
     /** OLLAMA chat models: the context length; null = the default (32768). */
     contextLength: number | null;
+    /** BEDROCK chat models: an answer's rounds are sent with a cache point - a model without prompt caching refuses one. */
+    cachesPrompt: boolean;
     /** OPENAI_COMPATIBLE: the API version its server wants with every call ("?api-version=..."); null = none. */
     apiVersion: string | null;
     /** Chat models: the most tokens one answer may take, reasoning included; null = the installation's default. */
@@ -127,6 +129,8 @@ export interface AiModelRequest {
     apiKey?: string;
     removeApiKey?: boolean;
     contextLength?: number;
+    /** BEDROCK chat models only; left out = unchanged (on by default). */
+    cachesPrompt?: boolean;
     /** OPENAI_COMPATIBLE only; left out = none. */
     apiVersion?: string;
     /** Chat models only; left out = the installation's default. */

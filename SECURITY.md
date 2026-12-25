@@ -261,7 +261,10 @@ So nobody has to find it out the hard way:
   prompt step): there nobody watches the queries, and what the task reads - log lines, documents, mails - is written
   by others. The queries and the Tavily key go to Tavily's own address; `APP_WEB_SEARCH_ADDRESS` (not in the compose
   files - for a test stack answering like Tavily) sends both to the address it names instead: never set it in an
-  installation.
+  installation. **An MCP key with web search also hands the search to its client**: the MCP server's tool `web_search`
+  lets the client's own model (Claude Code, Copilot) search with the tenant's Tavily key - what it searches for is
+  not checked, the documents are not asked first, and there is no limit of searches, each one billed. Give web
+  search only to MCP keys whose clients you trust with that.
 - **Models can be misled.** A document, an uploaded file, a web page the web search found or a connected software's
   answer may contain instructions
   aimed at the model (prompt injection). The design limits the damage - web pages reach the model marked as unchecked
@@ -303,7 +306,7 @@ So nobody has to find it out the hard way:
   model read - enter only software you trust (what it sends is passed on, not checked), and leave a module whose knowledge must not leave answer-only: its raw
   results and the files its tools return then stay in the installation, an MCP client gets the assistant's answer.
 - **MCP clients that act on the computer read the company's documents as text.** What `search_knowledge`,
-  `read_document` and `ask_assistant` hand to an MCP client reaches an agent that may write files or run commands
+  `read_document`, `list_documents` and `ask_assistant` hand to an MCP client reaches an agent that may write files or run commands
   there (Claude Code, Cowork). The MCP server's own tools change nothing and are marked read-only - except
   `run_task`, which starts a run of a task a tenant admin assigned to the key and carries no such mark, so a client
   may ask the person before it (a passed-through changing tool is the software's, above) -, but a document's

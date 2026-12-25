@@ -62,7 +62,9 @@ import java.util.function.Supplier;
  * The tenants take turns (docs/architecture/knowledge-sources.md "The indexer, fair between tenants"): each has a queue
  * of its own, and the executor holds at most one job per tenant, which embeds its next document and queues itself again
  * at the end - so one tenant's import of thousands of files holds up another tenant by one document, not by all of
- * them, and no thread waits on a tenant's lock. Within a tenant the order stays as queued.
+ * them, and no thread waits on a tenant's lock. Within a tenant the order stays as queued. A build of the tenant's
+ * full-text index is a step in the same queue: beside it, it would wait on the lock for as long as a document is
+ * embedded - a scan of many pages takes minutes - and hold one of the executor's threads from every other tenant.
  */
 @Singleton
 public class DocumentIndexer implements ApplicationEventListener<ServerStartupEvent> {
@@ -98,8 +100,11 @@ public class DocumentIndexer implements ApplicationEventListener<ServerStartupEv
     private final ScanReader scanReader;
     private final FileStorage storage;
     private final Map<Long, ReentrantLock> tenantLocks = new ConcurrentHashMap<>();
-    /** The documents waiting per tenant; a tenant is in it exactly while its job is in the executor. Guarded by itself. */
-    private final Map<Long, Deque<Long>> waiting = new HashMap<>();
+    /**
+     * The steps waiting per tenant - a document to embed, a full-text index to build; a tenant is in it exactly while
+     * its job is in the executor. Guarded by itself.
+     */
+    private final Map<Long, Deque<Runnable>> waiting = new HashMap<>();
 
     public DocumentIndexer(TenantRepository tenants, DocumentRepository documents, TenantDatabases databases,
                            TenantEmbeddings embeddings, AiModelService modelService, ProviderKeyService keys,
@@ -126,38 +131,65 @@ public class DocumentIndexer implements ApplicationEventListener<ServerStartupEv
 
     /** Queues the document behind the tenant's others; the tenant's job is started if it has none in the executor. */
     public void submit(Long tenantId, Long documentId) {
-        synchronized (waiting) {
-            Deque<Long> queue = waiting.get(tenantId);
-            if (queue != null) {
-                queue.add(documentId);
-                return;
-            }
-            waiting.put(tenantId, new ArrayDeque<>(List.of(documentId)));
-        }
-        executor.execute(() -> next(tenantId));
+        enqueue(tenantId, () -> indexLogged(tenantId, documentId), false);
     }
 
-    /** Embeds the tenant's next document, then lets the other tenants' jobs come first. */
-    private void next(Long tenantId) {
-        Long documentId;
+    /**
+     * Puts the step into the tenant's queue - behind the others, or first: next after the step that is running. The
+     * tenant's job is started if it has none in the executor.
+     */
+    private void enqueue(Long tenantId, Runnable step, boolean first) {
         synchronized (waiting) {
-            documentId = waiting.get(tenantId).poll();
+            Deque<Runnable> queue = waiting.get(tenantId);
+            if (queue != null) {
+                if (first) {
+                    queue.addFirst(step);
+                } else {
+                    queue.add(step);
+                }
+                return;
+            }
+            waiting.put(tenantId, new ArrayDeque<>(List.of(step)));
+        }
+        start(tenantId);
+    }
+
+    /** Puts the tenant's job into the executor. One that shuts down refuses it: the tenant's steps wait for no job. */
+    private void start(Long tenantId) {
+        try {
+            executor.execute(() -> next(tenantId));
+        } catch (RejectedExecutionException e) {
+            synchronized (waiting) {
+                waiting.remove(tenantId);
+            }
+            throw e;
+        }
+    }
+
+    private void indexLogged(Long tenantId, Long documentId) {
+        try {
+            index(tenantId, documentId);
+        } catch (RuntimeException e) {
+            // Beyond index's own handling (the tenant database out of reach, its state FAILED not written): the
+            // document keeps its state until a retry or the next start - logged here, or it reached only stderr.
+            LOG.error("Document {} of tenant {} could not be embedded and keeps its state: {}", documentId, tenantId,
+                    e.toString());
+        }
+    }
+
+    /** Runs the tenant's next step under its lock, then lets the other tenants' jobs come first. */
+    private void next(Long tenantId) {
+        Runnable step;
+        synchronized (waiting) {
+            step = waiting.get(tenantId).poll();
         }
         try {
             withTenantLock(tenantId, () -> {
-                try {
-                    index(tenantId, documentId);
-                } catch (RuntimeException e) {
-                    // Beyond index's own handling (the tenant database out of reach, its state FAILED not written):
-                    // the document keeps its state until a retry or the next start - logged here, or it reached only
-                    // stderr.
-                    LOG.error("Document {} of tenant {} could not be embedded and keeps its state: {}", documentId,
-                            tenantId, e.toString());
-                }
+                step.run();
                 return null;
             });
         } finally {
-            // Whatever happened, the tenant's other documents must not stay waiting without a job.
+            // Whatever happened, the tenant's other steps must not stay waiting without a job.
             boolean more;
             synchronized (waiting) {
                 more = !waiting.get(tenantId).isEmpty();
@@ -166,7 +198,7 @@ public class DocumentIndexer implements ApplicationEventListener<ServerStartupEv
                 }
             }
             if (more) {
-                executor.execute(() -> next(tenantId));
+                start(tenantId);
             }
         }
     }
@@ -174,8 +206,9 @@ public class DocumentIndexer implements ApplicationEventListener<ServerStartupEv
     /**
      * Makes the tenant's full-text index the one for its language - after the language changed, and on start for
      * every tenant - in the background (a tenant with many chunks takes seconds, and nothing should wait for it: the
-     * search runs without the index meanwhile, right and slower) and under the tenant's lock: the indexer may be
-     * creating the table with the index of the language it read before. The language is read again here, so a second
+     * search runs without the index meanwhile, right and slower) and as a step of the tenant's queue, so under its
+     * lock and after the document being embedded: the indexer may be creating the table with the index of the
+     * language it read before. The language is read again here, so a second
      * change in between ends with the last one. A build that fails (a transaction held the table past
      * TenantEmbeddings.INDEX_LOCK_TIMEOUT, the server out of reach) is tried again after {@link #INDEX_RETRY_DELAY},
      * {@link #INDEX_ATTEMPTS} times in all - then it is an error for the admin's log, and the next start tries anew.
@@ -185,15 +218,18 @@ public class DocumentIndexer implements ApplicationEventListener<ServerStartupEv
         ensureTextIndex(tenantId, 1);
     }
 
+    /** First in the tenant's queue: a look at the catalog or a build of seconds, not behind an import of hours. */
     private void ensureTextIndex(Long tenantId, int attempt) {
-        executor.execute(() -> buildTextIndex(tenantId, attempt));
+        enqueue(tenantId, () -> buildTextIndex(tenantId, attempt), true);
     }
 
     /**
-     * Every tenant's full-text index on start, one tenant after the other: the job checks one tenant and queues itself
-     * again for the next - as a tenant's documents do. One job per tenant at once would fill the executor's queue, and
-     * a document uploaded right after the start waited behind all of them (with a thousand tenants, longer than a
-     * user waits); so it waits behind one check. A server shutting down ends the walk - the next start walks again.
+     * Every tenant's full-text index on start, one tenant after the other: the job queues one tenant's check and
+     * itself again for the next - as a tenant's documents do. One job per tenant at once would fill the executor's
+     * queue, and a document uploaded right after the start waited behind all of them (with a thousand tenants, longer
+     * than a user waits); so it waits behind a check or two. A tenant whose document is being embedded gets its check
+     * after that document - the walk goes on meanwhile. A server shutting down ends the walk - the next start walks
+     * again.
      */
     private void ensureTextIndexes(Deque<Long> tenantIds) {
         Long tenantId = tenantIds.poll();
@@ -201,39 +237,35 @@ public class DocumentIndexer implements ApplicationEventListener<ServerStartupEv
             return;
         }
         try {
-            executor.execute(() -> {
-                buildTextIndex(tenantId, 1);
-                ensureTextIndexes(tenantIds);
-            });
+            ensureTextIndex(tenantId);
+            executor.execute(() -> ensureTextIndexes(tenantIds));
         } catch (RejectedExecutionException e) {
             LOG.debug("The full-text indexes of {} tenants are left to the next start - the server is shutting down",
                     tenantIds.size() + 1);
         }
     }
 
+    /** A step of the tenant's queue: runs under its lock. */
     private void buildTextIndex(Long tenantId, int attempt) {
-        withTenantLock(tenantId, () -> {
+        try {
             Optional<Tenant> tenant = tenants.findById(tenantId);
             if (tenant.isEmpty()) {
-                return null;
+                return;
             }
-            try {
-                embeddings.ensureTextIndex(tenant.get().databaseName(), tenant.get().searchLanguage());
-            } catch (RuntimeException e) {
-                if (attempt < INDEX_ATTEMPTS) {
-                    // The cause says why (the wait for a lock over, the database gone); the exception only which tenant.
-                    LOG.warn("The full-text index of tenant {} could not be built (attempt {} of {}) - tried again in {}: {}",
-                            tenantId, attempt, INDEX_ATTEMPTS, indexRetryDelay,
-                            e.getCause() != null ? e.getCause().toString() : e.toString());
-                    scheduler.schedule(() -> ensureTextIndex(tenantId, attempt + 1), indexRetryDelay.toMillis(),
-                            TimeUnit.MILLISECONDS);
-                } else {
-                    LOG.error("The full-text index of tenant {} could not be built in {} attempts - the next start tries anew",
-                            tenantId, INDEX_ATTEMPTS, e);
-                }
+            embeddings.ensureTextIndex(tenant.get().databaseName(), tenant.get().searchLanguage());
+        } catch (RuntimeException e) {
+            if (attempt < INDEX_ATTEMPTS) {
+                // The cause says why (the wait for a lock over, the database gone); the exception only which tenant.
+                LOG.warn("The full-text index of tenant {} could not be built (attempt {} of {}) - tried again in {}: {}",
+                        tenantId, attempt, INDEX_ATTEMPTS, indexRetryDelay,
+                        e.getCause() != null ? e.getCause().toString() : e.toString());
+                scheduler.schedule(() -> ensureTextIndex(tenantId, attempt + 1), indexRetryDelay.toMillis(),
+                        TimeUnit.MILLISECONDS);
+            } else {
+                LOG.error("The full-text index of tenant {} could not be built in {} attempts - the next start tries anew",
+                        tenantId, INDEX_ATTEMPTS, e);
             }
-            return null;
-        });
+        }
     }
 
     /** Runs the action while no document of the tenant is being embedded. */

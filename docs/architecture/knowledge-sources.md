@@ -34,9 +34,13 @@ Nothing in it is specific to one kind of server or device (decided 27 October 20
    the pattern passes over count too; a cancel stops it at once). Left out: names
    starting with `.` (hidden, `RemoteFile.isHidden`), files the pattern does not match,
    and - counted as `last_skipped`, not read - **files whose extension is not one of an allowed type**
-   (`DocumentTextExtractor.readableByName`; images only while the tenant has an image model). The extensions live
+   (`DocumentTextExtractor.readableByName`; images - `.tif` and `.tiff` too since 21 December 2026, read page by page,
+   one model call each - only while the tenant has an image model). The extensions live
    with the allowed types in `DocumentTextExtractor.TYPES`, the one place they are named; `.log` is read as text
-   (`text/x-log`). The check by content stays the gate - the extension only leaves files out.
+   (`text/x-log`), `.eml` and `.msg` as mails (since 21 December 2026, their attachments named, not read). The check
+   by content stays the gate - the extension only leaves files out. A mail filed as `.eml` or `.msg` reads like the
+   `mail.txt` of a message in a mailbox store: one layout, `de.alpdesk.mail.MailText` (ai-features.md "Mails",
+   file-stores.md "Mailbox").
 2. **Compare** with `source_file`: a file is open when it is new, or its size or time changed (to the millisecond). A
    refused file and one deleted by hand are left alone until they change - except a file refused for want of an image
    model (`document.imageNeedsScanModel`, `document.noText` of a PDF), which is open again once the tenant has one,
@@ -56,6 +60,13 @@ Nothing in it is specific to one kind of server or device (decided 27 October 20
 4. **Delete** the documents of vanished files - **only after a complete listing**: a listing that failed or hit a
    limit, a store out of reach, a cancelled run delete nothing. Every store type fails a listing it got only in part
    (an FTPS folder that may not be read, an S3 or Graph page that breaks off - file-stores.md "Sessions"). A file only left out by its extension is still there.
+   **A scheduled run that finds nothing at all in the folder deletes nothing either** while the source has documents
+   (`source.folderEmpty`, shown with the source, decided 23 December 2026): a folder renamed in an S3 bucket and a
+   drive that is not mounted answer like an empty folder, and a run nobody watches would take the whole source out of
+   the knowledge. A listing (after a save) reports the same code, so the note stays until someone acts. A run by hand
+   deletes - started by someone who saw the source say so. Not for a mailbox, whose
+   messages leave the listing by age on purpose (file-stores.md "Mailbox"). One empty subfolder among others is not
+   told apart: its files count as vanished.
 5. **Record** each file as it is done and the run's numbers with the source; nothing to resume after a restart.
 
 **Three kinds of run**, one `SourceSync`, the difference only in step 3:
@@ -115,7 +126,9 @@ log and the daily report show it; `last_succeeded_at` stays, and the frontend sh
 With the sources a large import is no longer rare (a large folder's first import), so `DocumentIndexer` takes the tenants in
 turn: each has a queue of its own, the executor `indexing` holds at most one job per tenant, which embeds the tenant's
 next document and queues itself again at the end. One tenant's import of thousands of files holds up another tenant
-by one document, not by all of them; no thread waits on a tenant's lock. **Within a tenant the order stays as
+by one document, not by all of them; no thread waits on a tenant's lock - a build of the tenant's full-text index
+(on start, after a change of the search language) is a step of the same queue, the next after the document being
+embedded. **Within a tenant the order stays as
 queued** (decided 27 October 2026): its own upload during an import waits behind it - no error, the document shows
 "Wartet", and the page "Firmenwissen" says how many documents wait (counted from the list it already loads).
 

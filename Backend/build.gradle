@@ -43,7 +43,7 @@ dependencies {
     testImplementation("io.micronaut:micronaut-http-client")
     // The daily report over SMTP (mail.MailSender); the tests receive it with GreenMail.
     implementation("org.eclipse.angus:angus-mail:2.0.5")
-    testImplementation("com.icegreen:greenmail:2.1.17")
+    testImplementation("com.icegreen:greenmail:2.1.18")
     // Needed for Spock's Mock() to mock concrete classes, not just interfaces - Spock's built-in java-proxy mocker
     // only handles interfaces.
     testImplementation("net.bytebuddy:byte-buddy:1.18.17")
@@ -70,8 +70,13 @@ dependencies {
     implementation("org.apache.tika:tika-core:4.2.0")
     // Without junrar (RAR archives, not among the allowed types): the only library under a license that is not open
     // source (THIRD-PARTY.md). Tika then reads no RAR - nothing else changes.
+    // Without jai-imageio: it registers image readers of its own for TIFF and BMP beside Java's, which of the two
+    // reads an image changes from start to start, and its readers allocate what a file declares its compressed data
+    // to be - 2 GB for a BMP of 60 bytes (services.document.DocumentImages reads images with Java's ImageIO). Nothing
+    // of Tika refers to it; the formats it adds (PCX, PNM, WBMP, raw) are not among the allowed types.
     implementation("org.apache.tika:tika-parsers-standard-package:4.2.0") {
         exclude(group: "com.github.junrar", module: "junrar")
+        exclude(group: "com.github.jai-imageio", module: "jai-imageio-core")
     }
     // Files the chat's model creates (services.chat.FileRenderer): Markdown parsed by flexmark, DOCX and XLSX written
     // with POI (the version Tika brings), PDF from HTML with openhtmltopdf (on PDFBox 3, like Tika), jsoup making the
@@ -85,11 +90,11 @@ dependencies {
     }
     implementation("com.vladsch.flexmark:flexmark:0.64.8")
     implementation("com.vladsch.flexmark:flexmark-ext-tables:0.64.8")
-    implementation("io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.2.4")
+    implementation("io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.2.9")
     implementation("org.jsoup:jsoup:1.24.1")
     // The AI features (docs/architecture/ai-features.md): one module per provider, pgvector for the tenants'
     // embeddings, the core for splitting documents.
-    implementation(platform("dev.langchain4j:langchain4j-bom:1.24.1"))
+    implementation(platform("dev.langchain4j:langchain4j-bom:1.25.0"))
     implementation("dev.langchain4j:langchain4j")
     implementation("dev.langchain4j:langchain4j-anthropic")
     implementation("dev.langchain4j:langchain4j-open-ai")
@@ -113,7 +118,7 @@ dependencies {
     // One version for every AWS SDK module: the Micronaut platform pins s3 lower than langchain4j-bedrock pulls the
     // SDK's core, and a mix fails on the SDK's error path (IncompatibleClassChangeError instead of S3's refusal).
     // Keep it at least at the version bedrockruntime asks for.
-    implementation(platform("software.amazon.awssdk:bom:2.60.1"))
+    implementation(platform("software.amazon.awssdk:bom:2.61.4"))
     implementation("dev.langchain4j:langchain4j-bedrock") {
         exclude(group: "software.amazon.awssdk", module: "apache-client")
         exclude(group: "software.amazon.awssdk", module: "apache5-client")
@@ -122,7 +127,7 @@ dependencies {
     // The chat's web search (docs/architecture/ai-features.md "Web search").
     implementation("dev.langchain4j:langchain4j-web-search-engine-tavily")
     // The tenants' file stores (docs/architecture/file-stores.md): SFTP through Apache MINA SSHD, FTPS through Commons Net.
-    implementation("org.apache.sshd:sshd-sftp:2.20.1")
+    implementation("org.apache.sshd:sshd-sftp:2.21.0")
     implementation("commons-net:commons-net:3.13.0")
     // S3 through the AWS SDK (its version the platform's), with the JDK's HTTP connection instead of the Apache and
     // Netty clients it brings - S3StoreClient sets that one explicitly.
@@ -141,8 +146,8 @@ dependencies {
     // Scheduled tasks (docs/architecture/tasks.md): written as YAML 1.2 (the platform's SnakeYAML Engine, whose nodes
     // keep their lines), run as a langgraph4j graph with checkpoints in the tenant database.
     implementation("org.snakeyaml:snakeyaml-engine")
-    implementation("org.bsc.langgraph4j:langgraph4j-core:1.9.12")
-    implementation("org.bsc.langgraph4j:langgraph4j-postgres-saver:1.9.12")
+    implementation("org.bsc.langgraph4j:langgraph4j-core:1.9.15")
+    implementation("org.bsc.langgraph4j:langgraph4j-postgres-saver:1.9.15")
 }
 
 application {

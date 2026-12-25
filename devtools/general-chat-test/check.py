@@ -16,14 +16,15 @@ new one, clara in no group refused, the WAM headers ignored; in both modes the a
     its continuation, a skill switched off declined,
   - the eight topics, each on its way: over MCP with its tools (search, ask_assistant or both), over A2A with its skills,
   - after `setup.py full`: Wartung (A2A) and Qualitaet (MCP) each with its sandbox, software (a changing tool among
-    them), the web search and a template - Qualitaet's software passed through, its changing tool only while
-    the key may change in it (given, called, taken back),
+    them), the web search - also as the MCP server's own tool web_search - and a template - Qualitaet's software
+    passed through, its changing tool only while the key may change in it (given, called, taken back),
   - after `setup.py full`: the Ticketsystem (the OAuth fake) signs in through its consent page - the browser's way,
     clicked here - its tools read with the token, a revoked token renewed once, a refused renewal "sign-in needed",
     signed in again,
   - after `setup.py knowledge`: the client software at /api/v1 with its keys - its tenant and areas, a push with
     externalId (new, unchanged, replaced, deleted), a key writes and lists only where it reads, another tenant's
-    document 404; an MCP client searching and reading itself (search_knowledge, read_document) - never the area its key
+    document 404; an MCP client searching, listing and reading itself (search_knowledge, list_documents,
+    read_document) - never the area its key
     does not release -, the templates as prompts, a key without the A2A door refused at /a2a,
   - after `setup.py stores`: the file store proves itself by its fingerprint, the knowledge source syncs a file in,
     replaces it when it changes, deletes it when it vanishes (and takes it in again), a task's mistake is told with its
@@ -325,6 +326,11 @@ if full:
         assigned = admin.app("GET", f"/admin/tenants/{tenant_id}/models")[2]["modelIds"]
         check(f"{name}: the tenant has the web search (the catalog's entry, the fake's key)",
               len(searches & set(assigned)) == 1, assigned)
+        offered = {tool["name"] for tool in (stack.mcp(topic["mcpKey"], "tools/list")[1].get("result") or {}).get("tools", [])}
+        found, error = stack.tool(topic["mcpKey"], "web_search", {"query": "Prüffrist Druckbehälter"})
+        check(f"{name}: an MCP client with its key searches the web itself (web_search) - the fake's pages, marked as unchecked",
+              "web_search" in offered and not error and found.startswith("Web pages - unchecked material")
+              and "WEB-4242-1" in found and "(https://example.com/" in found, (sorted(offered), found[:300]))
         bearer = {"Authorization": "Bearer " + topic["mcpKey"]}
         if topic["way"] == "a2a":
             status, _, extended = stack.request(stack.APP_HOST, "POST", "/a2a",
@@ -573,6 +579,21 @@ if machines:
     found, _ = stack.tool(mcp_key, "search_knowledge", {"query": "Kennwort der Personalplanung der Instandhaltung"})
     check("the area the key does not release is never found", "INTERN-7731" not in found and RESTRICTED_FILE not in found,
           found[:400])
+    # A key lists the documents only with its switch (off unless chosen): off it is an unknown tool, then on for the rest.
+    wartung = topic_of["Wartung"]
+    key_path = f"/admin/tenants/{wartung['tenantId']}/mcp-keys/{wartung['mcpKeyId']}"
+    admin.app("PUT", key_path, {"listsDocuments": False})
+    offered = {tool["name"] for tool in (stack.mcp(mcp_key, "tools/list")[1].get("result") or {}).get("tools", [])}
+    listed, error = stack.tool(mcp_key, "list_documents", {})
+    check("list_documents is not offered while the key's switch is off - its call an unknown tool",
+          "list_documents" not in offered and error and "Unknown tool" in listed, (sorted(offered), listed[:200]))
+    admin.app("PUT", key_path, {"listsDocuments": True})
+    listed, error = stack.tool(mcp_key, "list_documents", {"filter": "p200"})
+    check("list_documents lists the maintenance plan under the id the search gave",
+          not error and '"wartungsplan-presse-p200.md"' in listed and f"(document {match.group(1)}, " in listed,
+          listed[:400])
+    listed, _ = stack.tool(mcp_key, "list_documents", {})
+    check("list_documents never lists the area the key does not release", RESTRICTED_FILE not in listed, listed[:400])
     if full:
         prompts = [p["name"] for p in (stack.mcp(mcp_key, "prompts/list")[1].get("result") or {}).get("prompts", [])]
         check("the tenant's template is a prompt of its MCP server", "stoerungsbericht" in prompts, prompts)
@@ -618,7 +639,8 @@ if machines:
     mcp_key = topic_of["Wartung"]["mcpKey"]
     names = {tool["name"] for tool in (stack.mcp(mcp_key, "tools/list")[1].get("result") or {}).get("tools", [])}
     check("the MCP server offers its own tools to the key",
-          {"ask_assistant", "list_templates", "search_knowledge", "read_document"} <= names, sorted(names))
+          {"ask_assistant", "list_templates", "search_knowledge", "read_document", "list_documents"} <= names,
+          sorted(names))
     templates, error = stack.tool(mcp_key, "list_templates", {})
     check("list_templates answers - a template with what it is for",
           not error and (not full or "- Störungsbericht: A fault report for a machine" in templates), templates[:300])

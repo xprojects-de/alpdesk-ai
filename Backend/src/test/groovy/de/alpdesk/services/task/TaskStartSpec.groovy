@@ -240,6 +240,12 @@ class TaskStartSpec extends Specification {
         run.errorCode == "task.resultInvalid"
         run.findings == []
 
+        and: "an MCP client reads the failure, not that there was nothing to report"
+        String mcpKey = (api.call(setup.token, "POST", "/tenant/admin/mcp-keys", [name: "Claude", taskIds: [task.id]]) as Map).plainKey
+        String told = tool(mcpKey, "task_run", [task: task.name, run: started.runId]).content[0].text
+        told.contains("ended FAILED")
+        !told.contains("nothing to report")
+
         cleanup:
         models.verifyHold?.countDown()
     }
@@ -276,6 +282,7 @@ class TaskStartSpec extends Specification {
         String viaMcp = tool(mcpKey, "run_task", [task: task.name]).content[0].text
 
         then:
+        viaMcp.contains("nothing to report")
         (run.answers as List<Map>)*.step == ["summary"]
         ((run.answers as List<Map>)[0].text as String).startsWith("Antwort von summary (Runde 1)")
         viaMcp.contains("summary:\nAntwort von summary (Runde 1)")
@@ -339,10 +346,12 @@ class TaskStartSpec extends Specification {
         (tool(management.plainKey as String, "list_tasks", [:]).content[0].text as String).contains("Rechnungsprüfung")
         !tool(management.plainKey as String, "task_run", [task: "Rechnungsprüfung", run: runId]).isError
 
-        and: "another key of the tenant neither lists, starts nor reads it"
-        tool(workshop, "list_tasks", [:]).content[0].text == "No task is opened to you."
-        tool(workshop, "run_task", [task: "Rechnungsprüfung"]).isError
-        tool(workshop, "task_run", [task: "Rechnungsprüfung", run: runId]).isError
+        and: "another key of the tenant neither lists, starts nor reads it - without a task it is not offered the task tools"
+        ["list_tasks", "run_task", "task_run"].every { name ->
+            def refused = tool(workshop, name, [task: "Rechnungsprüfung", run: runId])
+            refused.isError && refused.content[0].text ==
+                    "Unknown tool: " + name + " - it is not offered to this key (any more); list the tools again"
+        }
         !(tool(strangerKey, "list_tasks", [:]).content[0].text as String).contains("Rechnungsprüfung")
 
         and: "another tenant's task is refused, a change replaces the tasks, a rename keeps them"

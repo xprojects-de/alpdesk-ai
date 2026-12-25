@@ -211,6 +211,9 @@ class McpSpec extends Specification {
                     modelName: "basic-" + AiApi.unique(), displayName: "Websuche " + AiApi.unique(), inputPrice: 8,
                     outputPrice: 0]) as Map)
         }
+        if (tavily) {
+            api.call(admin, "PUT", "/tenant/admin/provider-keys/TAVILY", [apiKey: "own-key-of-TAVILY"])
+        }
         if (sandbox) {
             api.admin("PUT", "/admin/tenants/${tenant.id}", [name: tenant.name,
                     sandboxUrls: "http://alpdesk-ai-sandbox-" + AiApi.unique() + ":8080", sandboxToken: "t" * 40])
@@ -239,15 +242,16 @@ class McpSpec extends Specification {
         (tools.find { it.name == "search_knowledge" }.description as String).endsWith("It knows: Rechnungen")
 
         where:
-        web   | entry | sandbox | software || offer
-        false | false | false   | null     || null
-        true  | true  | false   | null     || "It can also search the web - hand it those parts of a question that concern the company, with their full context."
-        true  | false | false   | null     || null
-        false | true  | false   | null     || null
-        false | false | true    | null     || "It can also run Python and shell code - hand it those parts of a question that concern the company, with their full context."
-        false | false | false   | "on"     || "It can also read the connected software Buchhaltung - hand it those parts of a question that concern the company, with their full context."
-        false | false | false   | "off"    || null
-        true  | true  | true    | "on"     || "It can also search the web, run Python and shell code and read the connected software Buchhaltung - hand it those parts of a question that concern the company, with their full context."
+        web   | entry | tavily | sandbox | software || offer
+        false | false | false  | false   | null     || null
+        true  | true  | true   | false   | null     || "It can also search the web - hand it those parts of a question that concern the company, with their full context."
+        true  | true  | false  | false   | null     || null
+        true  | false | true   | false   | null     || null
+        false | true  | true   | false   | null     || null
+        false | false | false  | true    | null     || "It can also run Python and shell code - hand it those parts of a question that concern the company, with their full context."
+        false | false | false  | false   | "on"     || "It can also read the connected software Buchhaltung - hand it those parts of a question that concern the company, with their full context."
+        false | false | false  | false   | "off"    || null
+        true  | true  | true   | true    | "on"     || "It can also search the web, run Python and shell code and read the connected software Buchhaltung - hand it those parts of a question that concern the company, with their full context."
     }
 
     def "a key's software is chosen on create and change, left out it stays; another tenant's connection is refused, a deleted one drops"() {
@@ -400,16 +404,15 @@ class McpSpec extends Specification {
         initialized.result.serverInfo.name == "Zirmo"
         newer.result.protocolVersion == "2025-11-25"
         notified.status == HttpStatus.ACCEPTED
-        tools*.name == ["ask_assistant", "list_tasks", "list_templates", "read_document", "run_task", "search_knowledge",
-                        "task_run"]
+        tools*.name == ["ask_assistant", "list_templates", "read_document", "search_knowledge"]
         tools[0].inputSchema.required == ["question"]
         (tools[0].inputSchema.get("properties") as Map).keySet() == ["question", "template", "files"] as Set
 
         and: "the schema is flat - a list's items written out, no reference a client would have to resolve"
         (tools[0].inputSchema.get("properties") as Map).files.items.required == ["name", "content"]
         !ObjectMapper.getDefault().writeValueAsString(tools).contains('$ref')
-        tools*.annotations*.readOnlyHint == [true, true, true, true, null, true, true]
-        tools*.annotations*.destructiveHint == [false, false, false, false, null, false, false]
+        tools*.annotations*.readOnlyHint == [true, true, true, true]
+        tools*.annotations*.destructiveHint == [false, false, false, false]
 
         and: "an unknown method or tool is a JSON-RPC error; there is no event stream"
         rpc(key, "resources/list").error.code == -32601
@@ -417,11 +420,110 @@ class McpSpec extends Specification {
         streamStatus(key) == HttpStatus.METHOD_NOT_ALLOWED
     }
 
+    def "a key is offered the tools its switches release - asking and searching unless told otherwise, listing only when switched on: #switches"() {
+        given:
+        def tenant = api.tenant()
+        def created = api.call(api.tenantAdminToken(tenant.id), "POST", "/tenant/admin/mcp-keys", [name: "Claude"] + switches) as Map
+
+        expect:
+        [created.key.asksAssistant, created.key.searchesKnowledge, created.key.listsDocuments] == stored
+        (rpc(created.plainKey as String, "tools/list").result.tools as List<Map>)*.name.sort() == tools
+
+        where:
+        switches                                         || stored                || tools
+        [:]                                              || [true, true, false]   || ["ask_assistant", "list_templates", "read_document", "search_knowledge"]
+        [listsDocuments: true]                           || [true, true, true]    || ["ask_assistant", "list_documents", "list_templates", "read_document", "search_knowledge"]
+        [asksAssistant: false]                           || [false, true, false]  || ["read_document", "search_knowledge"]
+        [searchesKnowledge: false, listsDocuments: true] || [true, false, true]   || ["ask_assistant", "list_documents", "list_templates", "read_document"]
+        [searchesKnowledge: false]                       || [true, false, false]  || ["ask_assistant", "list_templates"]
+        [asksAssistant: false, searchesKnowledge: false] || [false, false, false] || []
+    }
+
+    def "a tool switched off for a key is unknown to it: its call a tool error, no template as a prompt, the instructions without it"() {
+        given: "a tenant with a template, a key that may not ask the assistant and one that may nothing"
+        def tenant = api.tenant()
+        api.admin("PUT", "/admin/tenants/${tenant.id}/branding", [name: "Muster AI"])
+        def admin = api.tenantAdminToken(tenant.id)
+        api.call(admin, "POST", "/tenant/admin/assistant/templates", [name: "Prüfung", instructions: "Antworte knapp."])
+        def asking = mcpKey(tenant)
+        def searching = mcpKey(tenant, [asksAssistant: false])
+        def nothing = mcpKey(tenant, [asksAssistant: false, searchesKnowledge: false])
+
+        expect: "the call is a tool error that says to list again - the session goes on"
+        def refused = rpc(searching, "tools/call", [name: "ask_assistant", arguments: [question: "Hallo"]]).result
+        refused.isError
+        refused.content[0].text == "Unknown tool: ask_assistant - it is not offered to this key (any more); list the tools again"
+        rpc(nothing, "tools/call", [name: "read_document", arguments: [document: 1]]).result.isError
+        fake.chats.isEmpty()
+
+        and: "the templates are the assistant's: prompts only for a key that may ask it"
+        (rpc(asking, "prompts/list").result.prompts as List<Map>)*.name == ["pruefung"]
+        rpc(searching, "prompts/list").result.prompts == []
+        (rpc(searching, "prompts/get", [name: "pruefung"]).result.messages[0].content.text as String).startsWith("Unknown prompt: pruefung")
+
+        and: "the instructions name only what the key is offered - none of ours for a key without any"
+        def instructions = initialize(searching).result.instructions as String
+        instructions.contains("for facts search the documents with search_knowledge, read on with read_document")
+        !instructions.contains("ask_assistant")
+        !instructions.contains("list_documents")
+        !(initialize(nothing).result.instructions as String)?.contains("Muster AI is the AI assistant")
+    }
+
+    def "a tool's description and the list's closing line name another tool only where the key is offered it"() {
+        given:
+        def tenant = api.tenant()
+        def describe = { Map switches ->
+            (rpc(mcpKey(tenant, switches), "tools/list").result.tools as List<Map>).collectEntries { [it.name, it.description as String] }
+        }
+        def asking = describe([searchesKnowledge: false])
+        def listing = describe([searchesKnowledge: false, listsDocuments: true])
+        def all = describe([listsDocuments: true])
+
+        expect: "without searching, the assistant is the one to ask for facts - no tool named that is not there"
+        asking.ask_assistant.contains("Ask here for facts from the company's documents, a template's answer")
+        asking.values().every { !it.contains("search_knowledge") && !it.contains("read_document") }
+
+        and: "a key that lists without searching reads what the list names"
+        listing.read_document.contains("that list_documents lists, by its id")
+        listing.values().every { !it.contains("search_knowledge") }
+        def listed = rpc(mcpKey(tenant, [searchesKnowledge: false, listsDocuments: true]), "tools/call",
+                [name: "list_documents", arguments: [:]]).result.content[0].text as String
+        listed.endsWith("a longer one in parts.")
+
+        and: "with everything on the texts are as before"
+        all.ask_assistant.contains("For facts from the documents prefer search_knowledge and read_document")
+        all.list_documents.contains("For facts inside the documents use search_knowledge.")
+        all.read_document.endsWith("It also reads a document list_documents lists.")
+    }
+
+    def "a key's switches change with the key and count at once - left out they stay, a new secret keeps them"() {
+        given:
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        def created = api.call(admin, "POST", "/tenant/admin/mcp-keys", [name: "Claude"]) as Map
+        def names = { String key -> (rpc(key, "tools/list").result.tools as List<Map>)*.name as Set }
+
+        when:
+        def listing = api.call(admin, "PUT", "/tenant/admin/mcp-keys/${created.key.id}", [listsDocuments: true, asksAssistant: false]) as Map
+
+        then:
+        [listing.asksAssistant, listing.searchesKnowledge, listing.listsDocuments] == [false, true, true]
+        names(created.plainKey as String) == ["list_documents", "read_document", "search_knowledge"] as Set
+
+        when: "renamed and renewed"
+        api.call(admin, "PUT", "/tenant/admin/mcp-keys/${created.key.id}", [name: "Werkstatt"])
+        def renewed = api.call(admin, "POST", "/tenant/admin/mcp-keys/${created.key.id}/renew") as Map
+
+        then:
+        [renewed.key.asksAssistant, renewed.key.searchesKnowledge, renewed.key.listsDocuments] == [false, true, true]
+        names(renewed.plainKey as String) == ["list_documents", "read_document", "search_knowledge"] as Set
+    }
+
     def "the server goes by the tenant's brand - its name, its instructions and its tools; else by the installation's"() {
         given:
         def tenant = api.tenant()
         api.admin("PUT", "/admin/tenants/${tenant.id}/branding", [name: brand])
-        def key = mcpKey(tenant)
+        def key = mcpKey(tenant, [listsDocuments: true])
 
         when:
         def server = initialize(key).result
@@ -435,9 +537,11 @@ class McpSpec extends Specification {
         (tools.find { it.name == "list_templates" }.description as String).startsWith("Lists the templates of $shownAs (the company's assistant) with what each is for - kinds")
         (tools.find { it.name == "search_knowledge" }.description as String).startsWith("Searches the documents of $shownAs - its own knowledge")
         (tools.find { it.name == "read_document" }.description as String).startsWith("Reads on in a document of $shownAs that search_knowledge found")
+        (tools.find { it.name == "list_documents" }.description as String).startsWith("Lists the documents of $shownAs - the company knowledge")
 
         and: "for facts the client's model searches and reads itself - ask_assistant for a template, files or the connected software"
         (server.instructions as String).contains("for facts search the documents with search_knowledge, read on with read_document")
+        (server.instructions as String).contains("(list_documents shows which documents there are)")
         (tools[0].description as String).contains("For facts from the documents prefer search_knowledge and read_document")
 
         and: "another tenant's client meets its own brand"
@@ -877,8 +981,8 @@ class McpSpec extends Specification {
          defaultModelId: defaultModelId]
     }
 
-    private String mcpKey(Map tenant) {
-        (api.call(api.tenantAdminToken(tenant.id), "POST", "/tenant/admin/mcp-keys", [name: "Claude"]) as Map).plainKey
+    private String mcpKey(Map tenant, Map switches = [:]) {
+        (api.call(api.tenantAdminToken(tenant.id), "POST", "/tenant/admin/mcp-keys", [name: "Claude"] + switches) as Map).plainKey
     }
 
     /** A JSON-RPC request with a fresh id: the parsed response. */

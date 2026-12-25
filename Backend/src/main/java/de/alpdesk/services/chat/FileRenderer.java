@@ -10,10 +10,13 @@ import com.vladsch.flexmark.ast.Emphasis;
 import com.vladsch.flexmark.ast.FencedCodeBlock;
 import com.vladsch.flexmark.ast.HardLineBreak;
 import com.vladsch.flexmark.ast.Heading;
+import com.vladsch.flexmark.ast.HtmlInline;
 import com.vladsch.flexmark.ast.IndentedCodeBlock;
+import com.vladsch.flexmark.ast.Link;
 import com.vladsch.flexmark.ast.ListItem;
 import com.vladsch.flexmark.ast.OrderedList;
 import com.vladsch.flexmark.ast.Paragraph;
+import com.vladsch.flexmark.ast.RefNode;
 import com.vladsch.flexmark.ast.SoftLineBreak;
 import com.vladsch.flexmark.ast.StrongEmphasis;
 import com.vladsch.flexmark.ast.Text;
@@ -62,6 +65,7 @@ public class FileRenderer {
             .set(Parser.EXTENSIONS, List.of(TablesExtension.create()));
     private static final Parser MARKDOWN = Parser.builder(MARKDOWN_OPTIONS).build();
     private static final HtmlRenderer HTML = HtmlRenderer.builder(MARKDOWN_OPTIONS).build();
+    private static final Pattern LINE_BREAK_TAG = Pattern.compile("(?i)<br\\s*/?>");
     /**
      * A cell taken as a number: no leading zero (a postcode, an article or phone number stays text - "01067" would
      * become 1067) and at most 15 digits before the point, what Excel keeps exactly.
@@ -185,7 +189,7 @@ public class FileRenderer {
     }
 
     private static void writeTable(XWPFDocument document, TableBlock block) {
-        List<List<String>> rows = new ArrayList<>();
+        List<List<TableCell>> rows = new ArrayList<>();
         List<Boolean> header = new ArrayList<>();
         collectRows(block, rows, header, false);
         if (rows.isEmpty()) {
@@ -196,26 +200,26 @@ public class FileRenderer {
         for (int r = 0; r < rows.size(); r++) {
             XWPFTableRow row = table.getRow(r);
             for (int c = 0; c < columns; c++) {
-                XWPFParagraph cell = row.getCell(c).getParagraphs().getFirst();
-                XWPFRun run = cell.createRun();
-                run.setText(c < rows.get(r).size() ? rows.get(r).get(c) : "");
-                run.setBold(header.get(r));
+                if (c < rows.get(r).size()) {
+                    XWPFParagraph cell = row.getCell(c).getParagraphs().getFirst();
+                    writeInline(cell, rows.get(r).get(c), header.get(r), false, 11);
+                }
             }
         }
         document.createParagraph();
     }
 
-    private static void collectRows(Node node, List<List<String>> rows, List<Boolean> header, boolean inHead) {
+    private static void collectRows(Node node, List<List<TableCell>> rows, List<Boolean> header, boolean inHead) {
         for (Node child : node.getChildren()) {
             if (child instanceof TableSeparator) {
                 // The |---|---| line: no row of the table.
                 continue;
             }
             if (child instanceof TableRow row) {
-                List<String> cells = new ArrayList<>();
+                List<TableCell> cells = new ArrayList<>();
                 for (Node cell : row.getChildren()) {
                     if (cell instanceof TableCell tableCell) {
-                        cells.add(tableCell.getText().toString().strip());
+                        cells.add(tableCell);
                     }
                 }
                 rows.add(cells);
@@ -249,6 +253,19 @@ public class FileRenderer {
                 case Code code -> run(paragraph, code.getText().toString(), bold, italic, size, true);
                 case SoftLineBreak _ -> run(paragraph, " ", bold, italic, size, false);
                 case HardLineBreak _ -> paragraph.createRun().addBreak();
+                // The only way to break a line inside a table's cell - models write it there.
+                case HtmlInline html when LINE_BREAK_TAG.matcher(html.getChars()).matches() ->
+                        paragraph.createRun().addBreak();
+                // "[x]", "[ ]" or "[1]" is a link reference to the parser - without its definition it is text as written.
+                case RefNode reference when !reference.isDefined() ->
+                        run(paragraph, reference.getChars().toString(), bold, italic, size, false);
+                // A link keeps its address: the text alone would lose it.
+                case Link link -> {
+                    writeInline(paragraph, link, bold, italic, size);
+                    if (!link.getText().equals(link.getUrl())) {
+                        run(paragraph, " (" + link.getUrl() + ")", bold, italic, size, false);
+                    }
+                }
                 default -> {
                     if (node.hasChildren()) {
                         writeInline(paragraph, node, bold, italic, size);
@@ -319,7 +336,10 @@ public class FileRenderer {
         }
     }
 
-    /** CSV with ";" or "," or tab - whichever the first line has most of - and "quoted" fields. */
+    /**
+     * CSV with ";" or "," or tab - whichever the first line has most of - and "quoted" fields. A quote quotes a field
+     * only at its start: inside one it is a character (3/4" for inches), or the rows after it would end up in one cell.
+     */
     static List<List<String>> parseCsv(String csv) {
         String firstLine = csv.lines().findFirst().orElse("");
         char delimiter = ';';
@@ -346,8 +366,9 @@ public class FileRenderer {
                 } else {
                     field.append(c);
                 }
-            } else if (c == '"') {
+            } else if (c == '"' && field.toString().isBlank()) {
                 quoted = true;
+                field.setLength(0);
             } else if (c == delimiter) {
                 row.add(field.toString().strip());
                 field.setLength(0);

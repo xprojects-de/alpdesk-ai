@@ -2,6 +2,9 @@ package de.alpdesk.controller.document
 
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.document.MimeMails
+import de.alpdesk.services.document.OldOffice
+import de.alpdesk.services.document.OutlookMail
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
@@ -81,6 +84,61 @@ class DocumentArchiveSpec extends Specification {
 
         then: "the chunk's header and the source carry the path"
         answer.sources.contains("Handbuch/Kapitel/technik.txt")
+    }
+
+    def "an archive's old Office files become documents; an OLE2 file of another kind is skipped"() {
+        given:
+        def tenant = api.tenant()
+        def token = adminWithModels(tenant)
+
+        when:
+        def files = api.importArchive(token, [
+                "Archiv/wartungsplan.doc": OldOffice.doc(),
+                "Archiv/preise.xls"      : OldOffice.xls(),
+                "Archiv/schulung.ppt"    : OldOffice.ppt(),
+                "Archiv/daten.doc"       : OldOffice.otherOle2(),
+                "Archiv/geheim.xls"      : OldOffice.protectedXls()]) as List<Map>
+        def byPath = files.collectEntries { [(it.path): it] }
+
+        then:
+        byPath["Archiv/wartungsplan.doc"].outcome == "CREATED"
+        byPath["Archiv/preise.xls"].outcome == "CREATED"
+        byPath["Archiv/schulung.ppt"].outcome == "CREATED"
+        byPath["Archiv/daten.doc"].outcome == "SKIPPED"
+        byPath["Archiv/daten.doc"].detail.contains("not supported (application/x-tika-msoffice)")
+        byPath["Archiv/geheim.xls"].outcome == "SKIPPED"
+        byPath["Archiv/geheim.xls"].detail == "The document is password-protected"
+
+        and:
+        def documents = api.call(token, "GET", "/tenant/admin/documents") as List<Map>
+        documents*.fileName as Set == ["wartungsplan.doc", "preise.xls", "schulung.ppt"] as Set
+        documents.every { api.awaitDocument(token, it.id).status == "READY" }
+    }
+
+    def "an archive's mails become documents - .eml and .msg; an encrypted mail is skipped"() {
+        given:
+        def tenant = api.tenant()
+        def token = adminWithModels(tenant)
+
+        when:
+        def files = api.importArchive(token, [
+                "Post/wartung.eml": MimeMails.eml(text: "Der Brenner wird im April gewartet.", attachments: ["plan.pdf": "%PDF-1.4".bytes]),
+                "Post/wartung.msg": OutlookMail.msg(subject: "Wartung der Anlage", from: ["Anna Beispiel", "anna@musterfirma.example.com"], body: "Der Kompressor wird im Mai gewartet."),
+                "Post/geheim.eml" : MimeMails.raw(["Subject: Verschlüsselt", "Content-Type: application/pkcs7-mime; smime-type=enveloped-data",
+                                                   "Content-Transfer-Encoding: base64"], Base64.encoder.encodeToString(new byte[300]))]) as List<Map>
+        def byPath = files.collectEntries { [(it.path): it] }
+
+        then:
+        byPath["Post/wartung.eml"].outcome == "CREATED"
+        byPath["Post/wartung.msg"].outcome == "CREATED"
+        byPath["Post/geheim.eml"].outcome == "SKIPPED"
+        byPath["Post/geheim.eml"].detail == "The document contains no text"
+
+        and: "the attachment named, not a document of its own"
+        def documents = api.call(token, "GET", "/tenant/admin/documents") as List<Map>
+        documents*.fileName as Set == ["wartung.eml", "wartung.msg"] as Set
+        documents.every { api.awaitDocument(token, it.id).status == "READY" }
+        fake.embeddings.any { embedded -> embedded.texts.any { it.contains("Attachments: plan.pdf - not read") } }
     }
 
     def "imported again: changed files are replaced, unchanged left, new ones added, missing ones kept"() {

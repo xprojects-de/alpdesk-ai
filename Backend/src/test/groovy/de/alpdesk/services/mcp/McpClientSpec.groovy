@@ -395,6 +395,20 @@ class McpClientSpec extends Specification {
         software.downloadRequests.isEmpty()
     }
 
+    def "a result repeating one link has its file fetched once - not a download for every time it is named"() {
+        given:
+        software.downloads["beleg.pdf"] = [body: "%PDF".bytes, type: "application/pdf"]
+        software.callContent = (1..20).collect { FakeMcpSoftware.link(software.fileUrl("beleg.pdf"), "beleg.pdf") }
+
+        when:
+        def result = client.callTool(NO_TENANT, "Buchhaltung", software.url(), null, "find_invoice", [number: "4711"])
+
+        then:
+        result.files()*.name() == ["beleg.pdf"]
+        software.downloadRequests*.path == ["beleg.pdf"]
+        result.text() == ""
+    }
+
     def "a connection's reading gets tools and prompts in one session - none from a server without prompts"() {
         when:
         def offer = client.read(NO_TENANT, "Buchhaltung", software.url(), null)

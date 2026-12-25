@@ -20,6 +20,7 @@ describe("ai-model.util", () => {
         apiKey: "",
         removeApiKey: false,
         contextLength: null,
+        cachesPrompt: true,
         apiVersion: "",
         maxOutputTokens: null,
         tierThreshold: null,
@@ -186,6 +187,17 @@ describe("ai-model.util", () => {
         });
         expect(buildAiModelRequest(value({kind: "EMBEDDING", dimension: 1536})).dimension).toBe(1536);
         expect(buildAiModelRequest(value({kind: "EMBEDDING", dimension: 1536})).callsTools).toBeUndefined();
+    });
+
+    it("sends the prompt caching switch only for a Bedrock chat model", () => {
+        const bedrock = {
+            provider: "BEDROCK" as const,
+            baseUrl: "https://bedrock-runtime.eu-central-1.amazonaws.com",
+            apiKey: "AKIAEXAMPLE123456789:secret",
+        };
+        expect(buildAiModelRequest(value({...bedrock, cachesPrompt: false})).cachesPrompt).toBe(false);
+        expect(buildAiModelRequest(value(bedrock)).cachesPrompt).toBe(true);
+        expect(buildAiModelRequest(value({cachesPrompt: false})).cachesPrompt).toBeUndefined();
     });
 
     it("lets only a chat model that reads audio transcribe", () => {

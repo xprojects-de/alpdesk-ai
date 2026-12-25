@@ -6,6 +6,7 @@ import de.alpdesk.repositories.a2a.A2aTaskRepository
 import de.alpdesk.repositories.tenant.TenantRepository
 import de.alpdesk.services.a2a.A2aCards
 import de.alpdesk.services.a2a.A2aTaskCleanupJob
+import de.alpdesk.services.a2a.JdbcTaskStore
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.mcp.FakeMcpSoftware
@@ -38,6 +39,7 @@ import org.a2aproject.sdk.spec.Message
 import org.a2aproject.sdk.spec.Task
 import org.a2aproject.sdk.spec.TaskQueryParams
 import org.a2aproject.sdk.spec.TaskState
+import org.a2aproject.sdk.spec.TaskStatus
 import org.a2aproject.sdk.spec.TextPart
 import spock.lang.Shared
 import spock.lang.Specification
@@ -86,6 +88,9 @@ class A2aServerSpec extends Specification {
 
     @Inject
     A2aTaskRepository taskRows
+
+    @Inject
+    JdbcTaskStore taskStore
 
     @Inject
     A2aTaskIndexRepository taskIndex
@@ -243,6 +248,22 @@ class A2aServerSpec extends Specification {
 
         then:
         taskIndex.findTaskIdsCreatedBefore(tenantId, Instant.now()).isEmpty()
+    }
+
+    def "a task stored before its owner is read as it is the moment the owner is recorded - not as no task"() {
+        given: "the SDK stores a run's task first and records the key it belongs to a moment later"
+        Long tenantId = answering().tenant.id as Long
+        def task = Task.builder().id(UUID.randomUUID().toString()).contextId(UUID.randomUUID().toString())
+                .status(new TaskStatus(TaskState.TASK_STATE_SUBMITTED))
+                .metadata([(A2aCards.ASSISTANT_EXTENSION): [taskId: 3, run: 7]]).build()
+        taskStore.save(task, false)
+
+        when: "the owner is there, the task not yet written"
+        taskIndex.save(new A2aTaskIndex(task.id(), tenantId, 1L, Instant.now()))
+
+        then: "the next event is built onto it - built onto no task it lost the run, and CancelTask left the run going"
+        taskRows.find(databases.dataSource(tenants.findById(tenantId).get().databaseName()), task.id()).isEmpty()
+        taskStore.get(task.id()).metadata() == task.metadata()
     }
 
     def "a streamed question is a task of the key: appended answer, completed, found by GetTask and ListTasks - not by another key"() {

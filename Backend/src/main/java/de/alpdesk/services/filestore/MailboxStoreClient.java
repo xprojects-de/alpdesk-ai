@@ -1,10 +1,11 @@
 package de.alpdesk.services.filestore;
 
+import de.alpdesk.mail.MailText;
+import de.alpdesk.mail.MimeMail;
 import de.alpdesk.services.common.ServiceException;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpStatus;
 import jakarta.inject.Singleton;
-import jakarta.mail.Address;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.FetchProfile;
 import jakarta.mail.Folder;
@@ -17,14 +18,13 @@ import jakarta.mail.Session;
 import jakarta.mail.Store;
 import jakarta.mail.UIDFolder;
 import jakarta.mail.internet.MimeMessage;
-import jakarta.mail.internet.MimeUtility;
 import jakarta.mail.search.ComparisonTerm;
 import jakarta.mail.search.ReceivedDateTerm;
-import org.eclipse.angus.mail.util.DecodingException;
+import jakarta.mail.util.SharedByteArrayInputStream;
 
 import javax.net.ssl.SSLException;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
@@ -32,7 +32,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -41,14 +40,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A mailbox read as a store (docs/architecture/file-stores.md "Mailbox"): IMAP through Angus Mail, the folder opened read
  * only - no message is deleted, moved or flagged, not even as seen. Every message of the last days is a folder named by
  * its date and UID ("2026-03-14_4711" - a UID is stable within a mailbox folder, so the path is); its attachments are
- * the files in it, and mail.txt its sender, recipients, date, subject and text. A message forwarded as an attachment is
+ * the files in it, and mail.txt its sender, recipients, date, subject and text - laid out by {@link MailText}, as an
+ * .eml or .msg document reads. A message forwarded as an attachment is
  * unpacked one level: its attachments are files too, its text goes into mail.txt. Parts embedded in an HTML text (a
  * signature's logo, inside multipart/related) are no files.
  */
@@ -56,15 +55,15 @@ import java.util.regex.Pattern;
 public class MailboxStoreClient {
 
     static final String MAIL_TEXT = "mail.txt";
-    /** In mail.txt where a mail's text would be, when it could not be decoded. */
-    private static final String UNREADABLE_TEXT = "(the text could not be read)";
     private static final int CONNECT_TIMEOUT = 15_000;
     private static final int READ_TIMEOUT = 60_000;
+    /**
+     * The attachments of a mail listed as files - anyone can send one of a megabyte with 50,000, which held up every
+     * tenant's runs. mail.txt says how many are left out.
+     */
+    static final int MAX_ATTACHMENTS = 1000;
     /** The names a check shows. */
     private static final int CHECK_NAMES = 50;
-    private static final Pattern BLOCK_START = Pattern.compile("(?i)<(script|style)\\b");
-    private static final Pattern SCRIPT_END = Pattern.compile("(?i)</script\\s*>");
-    private static final Pattern STYLE_END = Pattern.compile("(?i)</style\\s*>");
 
     private final FileStoreAddresses addresses;
 
@@ -253,7 +252,7 @@ public class MailboxStoreClient {
             folder.fetch(found, profile);
             List<RemoteFile> messages = new ArrayList<>();
             for (Message message : found) {
-                Instant received = received(message);
+                Instant received = MimeMail.received(message);
                 String name = received.atZone(ZoneOffset.UTC).toLocalDate() + "_" + ((UIDFolder) folder).getUID(message);
                 messages.add(new RemoteFile(name, 0, received, true));
             }
@@ -277,92 +276,42 @@ public class MailboxStoreClient {
             if (message == null) {
                 throw notFound("/" + messageName);
             }
+            boolean tooManyParts = false;
             if (forwardsMessage(message)) {
                 // a forwarded message is read from one copy of the whole mail, parsed here: a server's answers for the
                 // parts of a nested message, fetched one by one, were seen empty (GreenMail, 4 November 2026). Only
                 // such mails are fetched whole - the others are listed from their structure, nothing downloaded.
-                message = new MimeMessage((MimeMessage) message);
+                ByteArrayOutputStream fetched = new ByteArrayOutputStream();
+                message.writeTo(fetched);
+                byte[] whole = fetched.toByteArray();
+                tooManyParts = MimeMail.hasTooManyParts(whole);
+                if (!tooManyParts) {
+                    message = new MimeMessage((Session) null, new SharedByteArrayInputStream(whole));
+                }
             }
-            Instant received = received(message);
+            Instant received = MimeMail.received(message);
             Map<String, Attachment> files = new LinkedHashMap<>();
-            MailText text = new MailText();
-            describe(message, text.text);
-            collect(message, files, text, received, false, 0);
-            text.noteUnreadable();
-            byte[] mailText = text.text.toString().strip().concat("\n").getBytes(StandardCharsets.UTF_8);
+            AtomicInteger leftOut = new AtomicInteger();
+            MailText text = tooManyParts ? MimeMail.headerOnly(message) : MimeMail.read(message, true, (part, name) -> {
+                if (files.size() == MAX_ATTACHMENTS) {
+                    leftOut.incrementAndGet();
+                    return;
+                }
+                files.put(unique(files, fileName(name)),
+                        new Attachment(part, null, Math.max(0, part.getSize()), received));
+            });
+            if (tooManyParts) {
+                text.attachmentsNotRead(List.of("more than " + MimeMail.MAX_BOUNDARY_LINES + " parts"));
+            }
+            if (leftOut.get() > 0) {
+                text.attachmentsNotRead(List.of(leftOut + " more"));
+            }
+            byte[] mailText = text.text().getBytes(StandardCharsets.UTF_8);
             files.put(MAIL_TEXT, new Attachment(null, mailText, mailText.length, received));
             currentUid = uid;
             currentFiles = files;
             currentFile = null;
             return files;
-        }
-
-        /**
-         * The message's parts: a part with a file name is a file - unless it is embedded in an HTML text (a part of
-         * multipart/related after its first); the first text part goes into mail.txt; a forwarded message (one level)
-         * gives its own files and text.
-         */
-        private void collect(Part part, Map<String, Attachment> files, MailText text, Instant received,
-                             boolean embedded, int depth) throws MessagingException, IOException {
-            if (part.isMimeType("multipart/*") && part.getContent() instanceof Multipart multipart) {
-                boolean related = part.isMimeType("multipart/related");
-                for (int i = 0; i < multipart.getCount(); i++) {
-                    collect(multipart.getBodyPart(i), files, text, received, embedded || related && i > 0, depth);
-                }
-                return;
-            }
-            if (part.isMimeType("message/rfc822") && depth == 0 && part.getContent() instanceof Message forwarded) {
-                text.noteUnreadable();
-                text.text.append("\n\n--- Forwarded message ---\n");
-                describe(forwarded, text.text);
-                text.bodyFound = false;
-                collect(forwarded, files, text, received, false, depth + 1);
-                text.noteUnreadable();
-                return;
-            }
-            String name = fileName(part);
-            if (name != null) {
-                if (!embedded) {
-                    files.put(unique(files, name), new Attachment(part, null, Math.max(0, part.getSize()), received));
-                }
-                return;
-            }
-            boolean html = part.isMimeType("text/html");
-            if (text.bodyFound || !html && !part.isMimeType("text/plain")) {
-                return;
-            }
-            String body = textOf(part);
-            if (body == null) {
-                // the mail's other text part, if it has one, may still be readable
-                text.unreadable = true;
-                return;
-            }
-            text.text.append('\n').append(html ? withoutTags(body) : body.strip()).append('\n');
-            text.bodyFound = true;
-        }
-
-        /**
-         * A text part's text - null when it cannot be decoded. Anyone can send a mail naming a character set or a
-         * transfer encoding nobody knows, or one whose encoded text is broken: its text is left out, the message and
-         * its attachments are listed all the same - one such mail would otherwise fail every run over the mailbox
-         * until it is older than the days read. Only what the mail itself causes: a server that refuses the part or a
-         * connection lost fails the run as before, so the text is read the next time.
-         */
-        private static @Nullable String textOf(Part part) throws MessagingException, IOException {
-            try {
-                return String.valueOf(part.getContent());
-            } catch (MessagingException | IOException e) {
-                if (!undecodable(e)) {
-                    throw e;
-                }
-                return null;
-            }
-        }
-
-        /** The library names an unknown transfer encoding in the message alone - it has no type of its own. */
-        private static boolean undecodable(Exception e) {
-            return e instanceof UnsupportedEncodingException || e instanceof DecodingException
-                    || e.getMessage() != null && e.getMessage().startsWith("Unknown encoding");
         }
 
         /** Whether the mail carries a message forwarded as an attachment - told by its structure alone. */
@@ -378,53 +327,8 @@ public class MailboxStoreClient {
             return false;
         }
 
-        /** mail.txt as it grows: the headers, then the first text of each message (its own, a forwarded one's). */
-        private static final class MailText {
-            final StringBuilder text = new StringBuilder();
-            boolean bodyFound;
-            /** A text part of the message at hand could not be decoded - noted if none of its parts gave a text. */
-            boolean unreadable;
-
-            /** Where the text of the message at hand would be: the note, if it had a text and none could be read. */
-            void noteUnreadable() {
-                if (unreadable && !bodyFound) {
-                    text.append('\n').append(UNREADABLE_TEXT).append('\n');
-                }
-                unreadable = false;
-            }
-        }
-
-        private static void describe(Message message, StringBuilder text) throws MessagingException {
-            text.append("From: ").append(addresses(message.getFrom())).append('\n')
-                    .append("To: ").append(addresses(message.getRecipients(Message.RecipientType.TO))).append('\n')
-                    .append("Date: ").append(received(message)).append('\n')
-                    .append("Subject: ").append(message.getSubject() == null ? "" : message.getSubject()).append('\n');
-        }
-
-        private static String addresses(@Nullable Address[] addresses) {
-            if (addresses == null) {
-                return "";
-            }
-            return String.join(", ", Arrays.stream(addresses).map(Address::toString).toList());
-        }
-
-        private static Instant received(Message message) throws MessagingException {
-            Date date = message.getReceivedDate() != null ? message.getReceivedDate() : message.getSentDate();
-            return date == null ? Instant.EPOCH : date.toInstant().truncatedTo(ChronoUnit.SECONDS);
-        }
-
-        /** The part's file name, decoded, without folders - null for a part without one. */
-        private static @Nullable String fileName(Part part) throws MessagingException {
-            String name = part.getFileName();
-            if (name == null || name.isBlank()) {
-                return null;
-            }
-            try {
-                name = MimeUtility.decodeText(name);
-            } catch (UnsupportedEncodingException e) {
-                // kept as it came
-            }
-            name = name.replace('/', '_').replace('\\', '_').strip();
+        /** An attachment's name as a file of the message - never one hiding as mail.txt or a dot entry. */
+        private static String fileName(String name) {
             return name.isEmpty() || RemoteFile.isDotEntry(name) || name.equals(MAIL_TEXT) ? "attachment" : name;
         }
 
@@ -442,32 +346,6 @@ public class MailboxStoreClient {
                     return candidate;
                 }
             }
-        }
-
-        /**
-         * A mail's HTML as text. Anyone can send a mail, so every step is linear in its length: a tag has no "<"
-         * inside (a run of "<" is no tag), and whitespace other than line breaks is one blank before lines are trimmed.
-         */
-        private static String withoutTags(String html) {
-            return withoutBlocks(html).replaceAll("<[^<>]++>", " ")
-                    .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-                    .replaceAll("[ \\t\\x0B\\f\\r]+", " ").replaceAll("\\s*\\n\\s*", "\n").strip();
-        }
-
-        /** Without script and style and what they hold - one never closed takes the rest of the mail with it. */
-        private static String withoutBlocks(String html) {
-            StringBuilder kept = new StringBuilder();
-            Matcher start = BLOCK_START.matcher(html);
-            int from = 0;
-            while (start.find(from)) {
-                kept.append(html, from, start.start()).append(' ');
-                Matcher end = (start.group(1).equalsIgnoreCase("script") ? SCRIPT_END : STYLE_END).matcher(html);
-                if (!end.find(start.end())) {
-                    return kept.toString();
-                }
-                from = end.end();
-            }
-            return kept.append(html, from, html.length()).toString();
         }
 
         private static ServiceException notFound(String path) {

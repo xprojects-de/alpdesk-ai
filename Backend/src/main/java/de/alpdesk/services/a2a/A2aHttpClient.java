@@ -1,7 +1,9 @@
 package de.alpdesk.services.a2a;
 
+import de.alpdesk.services.common.ServiceException;
 import de.alpdesk.services.mcp.McpAddresses;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpStatus;
 import org.a2aproject.sdk.client.http.A2AHttpClient;
 import org.a2aproject.sdk.client.http.A2AHttpHeaders;
 import org.a2aproject.sdk.client.http.A2AHttpResponse;
@@ -138,9 +140,20 @@ public class A2aHttpClient implements A2AHttpClient {
                 }
             });
             if (key != null) {
-                builder.header("Authorization", "Bearer " + key);
+                authorize(builder);
             }
             return builder;
+        }
+
+        private void authorize(HttpRequest.Builder builder) {
+            try {
+                builder.header("Authorization", "Bearer " + key);
+            } catch (IllegalArgumentException e) {
+                // A key stored before it was checked for such signs: the message holds the whole key - never passed on.
+                throw new ServiceException(HttpStatus.BAD_GATEWAY, "mcpServer.keyUnreadable", connectionName
+                        + ": our stored key can no longer be read - enter it again in the connection",
+                        Map.of("name", connectionName));
+            }
         }
 
         /**

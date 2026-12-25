@@ -186,12 +186,12 @@
         "noText": "The file contains no text",
         "notFound": "File not found",
         "pdfNotCreated": "The PDF could not be created",
-        "scanTooManyPages": "A scanned PDF may have at most {{max}} pages",
+        "scanTooManyPages": "A scan (a PDF without text, a TIFF) may have at most {{max}} pages",
         "tooLarge": "A file may have at most {{maxMb}} MB, a video {{videoMaxMb}} MB",
         "tooMany": "At most {{max}} files at once",
         "tooManyImages": "A file may have at most {{max}} images (pages of a scan)",
         "tooMuchText": "A file may have at most {{max}} characters of text",
-        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, PNG, JPEG, GIF, BMP, audio, video",
+        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG, PNG, JPEG, GIF, BMP, TIFF, audio, video",
         "uploadTooLarge": "The files of one upload may have at most {{maxMb}} MB together",
         "videoNeedsSandbox": "A video can only be examined with the code execution - an admin enters its sandbox at the tenant",
         "videoNeedsVideoSandbox": "The company's code execution examines no videos - an admin gives it the video sandbox",
@@ -235,8 +235,9 @@
         "scanFoundNothing": "The image model found no text or picture in the document",
         "tooLarge": "A document may have at most {{maxMb}} MB",
         "tooManyParts": "The document has more than {{max}} parts - it cannot be read",
+        "pageTooMuchText": "A page of the document has too much text - at most {{max}} characters",
         "tooMuchText": "The document has too much text - at most {{max}} characters",
-        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV",
+        "typeNotSupported": "This file type is not supported ({{type}}) - allowed: PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT, EML, MSG",
         "unreadable": "The document could not be read",
         "searchLanguageMissing": "Please choose a search language."
       },
@@ -245,6 +246,7 @@
       },
       "image": {
         "tooLarge": "The image is too large - at most {{maxMegapixels}} megapixels",
+        "stripTooLarge": "A page of the image is stored in a block of more than {{maxMb}} MB - it cannot be read",
         "unreadable": "The image could not be read"
       },
       "key": {
@@ -666,6 +668,7 @@
         "running": "The source is running right now - wait for its end or cancel it",
         "pathTooLong": "The path is longer than 500 characters",
         "tooManyFiles": "The folder holds more than 20 000 files or lies deeper than 20 levels - only part was listed, nothing was deleted",
+        "folderEmpty": "The folder answered empty although the source has documents - nothing was deleted. Was it renamed or moved? If it is meant to be empty, start \"Synchronize now\": that deletes its documents",
         "cancelled": "Cancelled - the rest is read with the next run",
         "failed": "The run failed"
       },
@@ -937,6 +940,7 @@
       "send": "Send",
       "stop": "Stop",
       "stopHint": "Stop - the answer is still saved",
+      "stopHintAgent": "Stop - question and answer are not saved",
       "disclaimer": "Answers may contain mistakes. Check important details in the source."
     },
     "action": {
@@ -1409,7 +1413,7 @@
     "remove": "Remove",
     "regenerate": "Renew",
     "generate": "Create key",
-    "hint": "With an MCP key Claude Code, claude.ai, Claude Desktop, Cowork, GitHub Copilot or other MCP clients ask your company's assistant, or search and read the company's documents themselves - the company knowledge and the key's areas, never a list of the documents. Create a key per purpose or circle of people and hand it on deliberately. The default model of the assistant settings answers the questions.",
+    "hint": "With an MCP key Claude Code, claude.ai, Claude Desktop, Cowork, GitHub Copilot or other MCP clients ask your company's assistant, or list, search and read the company's documents themselves - the company knowledge and the key's areas, never a download. Create a key per purpose or circle of people and hand it on deliberately. The default model of the assistant settings answers the questions.",
     "created": {
       "title": "New MCP key \"{{name}}\" - visible only now",
       "claudeCode": "Set up in Claude Code"
@@ -1655,8 +1659,8 @@
       "subtitle": "How the chat answers: the base instructions for every question, the basic settings and the templates your users choose in the chat."
     },
     "answerSource": {
-      "documentsOnly": "From the documents only",
-      "documentsFirst": "Documents first, general knowledge marked"
+      "documentsOnly": "From the documents and connected software only",
+      "documentsFirst": "Documents and connected software first, general knowledge marked"
     },
     "creativity": {
       "low": "Low (factual)",
@@ -2095,6 +2099,7 @@
       "none": "Every file of the source has its document.",
       "failed": "The files could not be loaded - please close the dialog and try again.",
       "deletedByHand": "Its document was deleted by hand - comes back when the file changes",
+      "tooLargeInside": "A page or a part of the document is too large to be read",
       "typeNotSupported": "A file type that is not read",
       "unreadable": "The file store could not read it - tried again at every run"
     },
@@ -2217,6 +2222,8 @@
       "takesTemperatureHint": "Off for reasoning models that take no temperature (e.g. GPT-5, o3).",
       "steersReasoning": "Reasoning can be controlled",
       "steersReasoningHint": "On for models with adjustable reasoning (e.g. GPT-5, Gemini 2.5, Claude, Qwen3). \"Off\" sends Gemini a budget of 0 - Gemini 2.5 Pro cannot do that.",
+      "cachesPrompt": "Caches the prompt (Bedrock)",
+      "cachesPromptHint": "On for models with Bedrock's prompt caching, such as Claude and Amazon Nova. Off for models without Bedrock's prompt caching (e.g. Qwen, Llama, Mistral) - they refuse every question otherwise, and it looks like a refused key.",
       "callsTools": "Can use tools",
       "callsToolsHint": "Off (for small local models): the application searches the documents and reads the files beforehand and passes them along with the question - the model then cannot create files.",
       "maxOutputTokens": "Max. output tokens",
@@ -2687,7 +2694,6 @@
     "tasks": "Tasks",
     "noTasks": "no task",
     "webSearch": "Web search",
-    "webSearchHint": "The assistant may search the web for questions with this key - only after the documents, at most three times per answer.",
     "keepsHistory": "Keep history",
     "keepsHistoryHint": "On: questions and answers are kept as conversations. Off: every question is answered on its own, nothing but the usage is stored.",
     "create": "Create",
@@ -2697,7 +2703,8 @@
       "namePlaceholder": "e.g. ERP production",
       "areasHint": "What the client software finds besides the company knowledge, and where it may send documents.",
       "softwareHint": "The assistant may use its reading tools for questions with this key.",
-      "tasksHint": "The client software may start and read these tasks through /api/v1/tasks."
+      "tasksHint": "The client software may start and read these tasks through /api/v1/tasks.",
+      "webSearchHint": "The assistant may search the web for questions with this key - only after the documents, at most three times per answer."
     },
     "mcp": {
       "createTitle": "New MCP key",
@@ -2705,14 +2712,21 @@
       "namePlaceholder": "e.g. development, management",
       "areasHint": "What Claude, Cowork or Copilot finds with this key besides the company knowledge.",
       "softwareHint": "The assistant uses its reading tools; with \"Directly to MCP clients\" on, Claude calls them itself too.",
-      "tasksHint": "An MCP client with this key may list, start and read these tasks."
+      "tasksHint": "An MCP client with this key may list, start and read these tasks.",
+      "webSearchHint": "The assistant may search the web for questions with this key - only after the documents, at most three times per answer. MCP clients also get the tool web_search: the client's own model searches the web itself, as often as it wants - every search is billed."
     },
     "description": "What this key knows",
     "descriptionHint": "Sent to every client using this key (e.g. a general chat) - say what the released knowledge covers. At most 500 characters. With A2A it is the description of the agent card, too.",
     "descriptionTooLong": "At most 500 characters",
     "doorMcp": "MCP (Claude Code, Copilot)",
     "doorA2a": "A2A (other agents)",
-    "noDoor": "The key must open MCP, A2A or both."
+    "noDoor": "The key must open MCP, A2A or both.",
+    "toolAsks": "MCP clients may ask the assistant",
+    "toolAsksHint": "The tools ask_assistant and list_templates and the templates as prompts: the company's model answers, with the software of this key.",
+    "toolSearches": "MCP clients may search the knowledge",
+    "toolSearchesHint": "The tools search_knowledge and read_document: the client's own model searches the documents and reads them.",
+    "toolLists": "MCP clients may list the documents",
+    "toolListsHint": "The tool list_documents: the client sees which documents there are, by path. Off unless you switch it on."
   },
   "keyRights": {
     "column": "Rights",

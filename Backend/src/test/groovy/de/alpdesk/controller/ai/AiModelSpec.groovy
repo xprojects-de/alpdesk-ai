@@ -250,6 +250,24 @@ class AiModelSpec extends Specification {
         "an API version"                       | [apiVersion: "2025-04-01-preview"]
     }
 
+    def "a Bedrock model caches the prompt unless switched off - left out on update the switch stays"() {
+        when:
+        def claude = serverModel("BEDROCK", BEDROCK)
+        def qwen = serverModel("BEDROCK", BEDROCK + [cachesPrompt: false])
+
+        then:
+        claude.cachesPrompt
+        !qwen.cachesPrompt
+
+        when: "changed without the switch, then with it"
+        def unchanged = api.admin("PUT", "/admin/models/${qwen.id}", qwen - [cachesPrompt: false] + [apiKey: null, displayName: "Neu"])
+        def switchedOn = api.admin("PUT", "/admin/models/${qwen.id}", qwen + [apiKey: null, cachesPrompt: true])
+
+        then:
+        !unchanged.cachesPrompt
+        switchedOn.cachesPrompt
+    }
+
     def "a Bedrock model's key stays with its region - another region needs the key again"() {
         given:
         def model = serverModel("BEDROCK", BEDROCK)

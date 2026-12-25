@@ -60,6 +60,11 @@ public record AiModelRequest(
         @Nullable BigDecimal cacheWritePrice,
         /** The cache prices above the threshold (only with one); left out = like an input token above it. */
         @Nullable BigDecimal tierCacheReadPrice,
-        @Nullable BigDecimal tierCacheWritePrice
+        @Nullable BigDecimal tierCacheWritePrice,
+        /**
+         * BEDROCK chat models: whether the rounds of an answer are sent with a cache point - off for a model without
+         * Bedrock's explicit prompt caching. Left out on create = true, on update = unchanged.
+         */
+        @Nullable Boolean cachesPrompt
 ) {
 }

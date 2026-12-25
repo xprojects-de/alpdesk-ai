@@ -284,6 +284,7 @@ public class McpClient {
             throw requestFailed(name);
         }
         Set<McpSchema.ResourceLink> fetched = linksToFetch(result);
+        Set<McpSchema.ResourceLink> taken = new HashSet<>();
         StringBuilder text = new StringBuilder();
         List<ReturnedFile> files = new ArrayList<>();
         boolean linkFailedForNow = false;
@@ -318,6 +319,10 @@ public class McpClient {
                         text.append("[file \"").append(fileName).append("\" not fetched - ").append(Boolean.TRUE.equals(
                                 result.isError()) ? "the call failed" : "an answer takes at most "
                                 + CreateFileTool.MAX_FILES_PER_ANSWER + " files").append("]\n");
+                        continue;
+                    }
+                    if (!taken.add(link)) {
+                        // The same link again: its file is there - a result repeating one link is fetched once.
                         continue;
                     }
                     Linked linked = isWebAddress(link.uri())
@@ -554,8 +559,7 @@ public class McpClient {
             if (part instanceof McpSchema.EmbeddedResource || part instanceof McpSchema.ImageContent) {
                 files++;
             } else if (part instanceof McpSchema.ResourceLink link && link.uri() != null
-                    && files < CreateFileTool.MAX_FILES_PER_ANSWER) {
-                links.add(link);
+                    && files < CreateFileTool.MAX_FILES_PER_ANSWER && links.add(link)) {
                 files++;
             }
         }

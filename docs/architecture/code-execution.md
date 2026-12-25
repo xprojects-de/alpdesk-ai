@@ -18,7 +18,8 @@ the app assumes a kind of file.
 ```
 
 - **The sandbox** (`Backend/podman/sandbox/`) is a container image of its own: Ubuntu 26.04 with Python 3.14 and the libraries of
-  `Backend/podman/sandbox/requirements.txt` (pandas, numpy, openpyxl, matplotlib), the usual shell tools (bash, grep, gawk, sed, sort,
+  `Backend/podman/sandbox/requirements.txt` (pandas, numpy, matplotlib, and openpyxl, python-docx and python-pptx
+  for Excel, Word and PowerPoint files - named in `run_python`'s description, 21 December 2026), the usual shell tools (bash, grep, gawk, sed, sort,
   jq, sqlite3, find, file, compressors), ffmpeg with ffprobe (Ubuntu's package - for videos, see "Videos" below) and
   `python3-seccomp`. `app.py` answers HTTP (port 8080) on Starlette and
   uvicorn, from a venv of its own (`requirements-server.txt`, apart from the code's): `GET /health`, `POST /sessions`
@@ -170,7 +171,7 @@ pixels, one frame per second) are gone.
   up none after it. The conversation's messages stay - only files expire. Not built on purpose: a sweep
   of storage folders without a row (a delete that failed) - the job works from the rows; an index for its query (a
   scan of one tenant's files an hour).
-- **Rounds**: an answer about a video may take `app.chat.video-rounds` (16) rounds instead of 6 - probing, an
+- **Rounds**: an answer about a video may take `app.chat.video-rounds` (16) rounds instead of the chat's `app.chat.rounds` (12, six when this was measured) - probing, an
   overview, frames, looking, searching, drawing, checking and handing out took 15 tool calls in a test;
   with 6 the model stopped before it had looked at the frames. Only with a video that has not expired, the code
   tools and the video sandbox (every round sends the frames looked at again).

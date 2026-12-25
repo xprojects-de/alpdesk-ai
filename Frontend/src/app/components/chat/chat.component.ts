@@ -37,9 +37,9 @@ import * as TenantAiActions from "../../store/tenant-ai/tenant-ai.actions";
 import * as TenantAiSelectors from "../../store/tenant-ai/tenant-ai.selectors";
 import {
     answerSource,
-    atLatest,
     clampListWidth,
     filterConversations,
+    followsAfterScroll,
     groupConversations,
     LIST_WIDTH,
     pickChatModel,
@@ -608,7 +608,12 @@ import {allSoftwareOff, choiceToSend, showsSoftwareChoice, topicsSwitchedOn} fro
                                 <button
                                     class="send stop"
                                     (click)="stop()"
-                                    [matTooltip]="'chat.composer.stopHint' | transloco"
+                                    [matTooltip]="
+                                        (answersThroughAgent()
+                                            ? 'chat.composer.stopHintAgent'
+                                            : 'chat.composer.stopHint'
+                                        ) | transloco
+                                    "
                                     [attr.aria-label]="'chat.composer.stop' | transloco"
                                 >
                                     <mat-icon>stop</mat-icon>
@@ -1521,6 +1526,8 @@ export class ChatComponent {
     private readonly messageList = viewChild.required<ElementRef<HTMLElement>>("messageList");
     /** Whether the list scrolls to the newest message as it comes ({@link onMessagesScroll}). */
     private followsLatest = true;
+    /** Where the list stood last: tells scrolling up from scrolling down. */
+    private lastScrollTop = 0;
     /** The text sent last, put back into the input if the question fails. */
     private lastSent = "";
 
@@ -1547,14 +1554,15 @@ export class ChatComponent {
         this.store.dispatch(ChatActions.loadSoftwarePrompts());
         this.store.dispatch(ChatActions.loadSoftware());
 
+        // Back on the page with a conversation still open: it goes on with its template, like one opened by a click.
+        const stillOpen = this.conversations().find(conversation => conversation.id === this.selectedId());
+        if (stillOpen) {
+            this.template.setValue(pickTemplate(this.templates(), stillOpen.templateId));
+        }
+
         effect(() => this.model.setValue(pickChatModel(this.chatModels(), this.model.value ?? this.readLastModel())));
         this.model.valueChanges.pipe(takeUntilDestroyed()).subscribe(id => this.rememberModel(id));
 
-        // Another conversation opens at its newest message.
-        effect(() => {
-            this.selectedId();
-            this.followsLatest = true;
-        });
         // Newest message in view - after loading a conversation, a question and its answer; not while the reader has
         // scrolled up during an answer (to reread the question), which would pull them down with every word.
         afterRenderEffect(() => {
@@ -1565,6 +1573,7 @@ export class ChatComponent {
             }
             const list = this.messageList().nativeElement;
             list.scrollTop = list.scrollHeight;
+            this.lastScrollTop = list.scrollTop;
         });
 
         // A prompt's text goes into the input - after what is typed there already - for the user to read and send.
@@ -1613,11 +1622,15 @@ export class ChatComponent {
 
     newChat(): void {
         this.listOpen.set(false);
+        this.followsLatest = true;
         this.store.dispatch(ChatActions.newConversation());
     }
 
     open(conversation: Conversation): void {
         this.listOpen.set(false);
+        // It opens at its newest message. Here, not whenever the selected id changes: a new chat gets its id with the
+        // end of its first answer, while the reader may have scrolled up.
+        this.followsLatest = true;
         this.store.dispatch(ChatActions.selectConversation({id: conversation.id}));
         // The conversation goes on with the template of its last question.
         this.template.setValue(pickTemplate(this.templates(), conversation.templateId));
@@ -1680,10 +1693,11 @@ export class ChatComponent {
         this.send();
     }
 
-    /** Follows the newest message only while the reader is at it. */
+    /** Scrolling up stops following the newest message, coming back to it resumes. */
     onMessagesScroll(): void {
         const list = this.messageList().nativeElement;
-        this.followsLatest = atLatest(list.scrollTop, list.scrollHeight, list.clientHeight);
+        this.followsLatest = followsAfterScroll(this.followsLatest, this.lastScrollTop, list);
+        this.lastScrollTop = list.scrollTop;
     }
 
     send(): void {

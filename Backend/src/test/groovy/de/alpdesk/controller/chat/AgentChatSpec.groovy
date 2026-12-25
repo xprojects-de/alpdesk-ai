@@ -147,9 +147,36 @@ class AgentChatSpec extends Specification {
         agent.messages().last().contextId == agent.messages()[1].contextId
     }
 
-    def "an answer to a question back the agent never got leaves its task waiting - the next try answers it"() {
+    def "an agent that streams nothing refuses the answer to its question back (#marker) - the next question starts a new task"() {
         given:
         def setup = answering()
+        agent.streams = false
+        def asked = api.ask(setup.token, [message: "Bitte buchen [[ask-back Welches Konto?]]"])
+
+        when: "the agent's own error (a task it no longer knows), or no answer in time"
+        def failed = api.askEvents(setup.token, [conversationId: asked.conversation.id, message: "Konto 4711 " + marker])
+
+        then:
+        failed.last().data.code == code
+        agent.messages().last().taskId != null
+
+        when:
+        def next = api.ask(setup.token, [conversationId: asked.conversation.id, message: "Neue Frage"])
+
+        then:
+        next.answer.content == "Antwort von Fakeagent: Neue Frage"
+        agent.messages().last().taskId == null
+
+        where:
+        marker     || code
+        "[[fail]]" || "a2a.agentFailed"
+        "[[slow]]" || "a2a.timeout"
+    }
+
+    def "an answer to a question back the agent never got leaves its task waiting - the next try answers it (streams: #streams)"() {
+        given:
+        def setup = answering()
+        agent.streams = streams
         def asked = api.ask(setup.token, [message: "Bitte buchen [[ask-back Welches Konto?]]"])
 
         when: "the agent refuses the request before it reads it"
@@ -165,6 +192,9 @@ class AgentChatSpec extends Specification {
 
         then:
         answered.answer.content == "Fortgesetzt: Konto 4711"
+
+        where:
+        streams << [true, false]
     }
 
     def "a stopped answer of the agent (the chat's stream closed) cancels its task and stores nothing"() {
@@ -389,6 +419,26 @@ class AgentChatSpec extends Specification {
 
         expect:
         (a2aRpc(key, "GetExtendedAgentCard", [:]).result.skills as List<Map>)*.id == ["answer"]
+    }
+
+    def "the MCP server offers no template while the agent answers - it would be refused"() {
+        given:
+        def setup = answering()
+        api.call(setup.admin, "POST", "/tenant/admin/assistant/templates", [name: "Kurzfassung", instructions: "Antworte kurz"])
+        def key = (api.call(setup.admin, "POST", "/tenant/admin/mcp-keys", [name: "Claude"]) as Map).plainKey as String
+
+        when:
+        def tools = mcpRpc(key, "tools/list", [:]).tools as List<Map>
+        def ask = tools.find { it.name == "ask_assistant" }
+
+        then:
+        tools*.name.sort() == ["ask_assistant", "read_document", "search_knowledge"]
+        !(ask.description as String).contains("template")
+        ((ask.inputSchema as Map).get("properties") as Map).keySet() == ["question", "files"] as Set
+        mcpRpc(key, "prompts/list", [:]).prompts == []
+        !(mcpRpc(key, "initialize", [protocolVersion: "2025-06-18", capabilities: [:],
+                                     clientInfo: [name: "spec", version: "1"]]).instructions as String).contains("template")
+        mcpRpc(key, "tools/call", [name: "list_templates", arguments: [:]]).isError
     }
 
     def "only an A2A agent answers the chat, and only one"() {
@@ -701,6 +751,11 @@ class AgentChatSpec extends Specification {
     }
 
     /** ask_assistant at the tenant's MCP server: the result's text. */
+    private Map mcpRpc(String key, String method, Map params) {
+        def message = [jsonrpc: "2.0", id: UUID.randomUUID().toString(), method: method, params: params]
+        client.toBlocking().retrieve(HttpRequest.POST("/mcp", message).bearerAuth(key), Map).result as Map
+    }
+
     private String mcp(String key, String question) {
         def message = [jsonrpc: "2.0", id: UUID.randomUUID().toString(), method: "tools/call",
                        params : [name: "ask_assistant", arguments: [question: question]]]

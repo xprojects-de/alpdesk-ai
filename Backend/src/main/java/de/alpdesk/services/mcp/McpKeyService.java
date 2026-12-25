@@ -1,6 +1,7 @@
 package de.alpdesk.services.mcp;
 
 import de.alpdesk.dto.mcp.McpKeyCreatedResponse;
+import de.alpdesk.dto.mcp.McpKeyRequest;
 import de.alpdesk.dto.mcp.McpKeyResponse;
 import de.alpdesk.entities.mcp.TenantMcpKey;
 import de.alpdesk.entities.tenant.Tenant;
@@ -10,8 +11,7 @@ import de.alpdesk.entities.mcp.McpConnectionProtocol;
 import de.alpdesk.repositories.mcp.McpConnectionRepository;
 import de.alpdesk.repositories.mcp.TenantMcpKeyRepository;
 import de.alpdesk.repositories.tenant.TenantRepository;
-import de.alpdesk.entities.ai.ModelKind;
-import de.alpdesk.services.ai.TenantModelService;
+import de.alpdesk.services.tools.TenantWebSearch;
 import de.alpdesk.services.common.ServiceException;
 import de.alpdesk.services.document.KnowledgeAreaService;
 import de.alpdesk.services.task.TaskService;
@@ -59,21 +59,33 @@ public class McpKeyService {
     private final KnowledgeAreaService areas;
     private final McpConnectionRepository connections;
     private final TaskService tasks;
-    private final TenantModelService models;
     private final McpConnectionService connectionService;
     private final McpTools mcpTools;
+    private final TenantWebSearch webSearch;
 
     public McpKeyService(TenantMcpKeyRepository keys, TenantRepository tenants, KnowledgeAreaService areas,
-                         McpConnectionRepository connections, TaskService tasks, TenantModelService models,
-                         McpConnectionService connectionService, McpTools mcpTools) {
+                         McpConnectionRepository connections, TaskService tasks,
+                         McpConnectionService connectionService, McpTools mcpTools,
+                         TenantWebSearch webSearch) {
         this.keys = keys;
         this.tenants = tenants;
         this.areas = areas;
         this.connections = connections;
         this.tasks = tasks;
-        this.models = models;
         this.connectionService = connectionService;
         this.mcpTools = mcpTools;
+        this.webSearch = webSearch;
+    }
+
+    /**
+     * The switches of our own tools as a request gives them - null: asking and searching on and listing off for a new
+     * key, unchanged on a change.
+     */
+    public record OwnTools(@Nullable Boolean asksAssistant, @Nullable Boolean searchesKnowledge,
+                           @Nullable Boolean listsDocuments) {
+        public static OwnTools of(McpKeyRequest request) {
+            return new OwnTools(request.asksAssistant(), request.searchesKnowledge(), request.listsDocuments());
+        }
     }
 
     /** A presented key's caller: its active tenant and the key. */
@@ -118,7 +130,8 @@ public class McpKeyService {
                                         @Nullable Boolean webSearch,
                                         @Nullable List<Long> areaIds, @Nullable List<Long> connectionIds,
                                         @Nullable List<Long> changingConnectionIds,
-                                        @Nullable List<Long> taskIds, @Nullable Boolean mcp, @Nullable Boolean a2a) {
+                                        @Nullable List<Long> taskIds, @Nullable Boolean mcp, @Nullable Boolean a2a,
+                                        OwnTools tools) {
         requireTenant(tenantId);
         boolean opensMcp = mcp == null || mcp;
         boolean opensA2a = Boolean.TRUE.equals(a2a);
@@ -126,7 +139,9 @@ public class McpKeyService {
         String plainKey = newPlainKey();
         TenantMcpKey saved = keys.save(new TenantMcpKey(null, tenantId, requireName(name),
                 checkedDescription(description), displayPrefix(plainKey),
-                hash(plainKey), Boolean.TRUE.equals(webSearch), opensMcp, opensA2a, Instant.now(), null));
+                hash(plainKey), Boolean.TRUE.equals(webSearch), opensMcp, opensA2a,
+                !Boolean.FALSE.equals(tools.asksAssistant()), !Boolean.FALSE.equals(tools.searchesKnowledge()),
+                Boolean.TRUE.equals(tools.listsDocuments()), Instant.now(), null));
         areas.assignMcpKey(tenantId, saved.id(), areaIds);
         assignConnections(tenantId, saved.id(), connectionIds, changingConnectionIds);
         tasks.assignMcpKey(tenantId, saved.id(), taskIds);
@@ -143,7 +158,7 @@ public class McpKeyService {
                                            @Nullable String description, @Nullable Boolean webSearch, @Nullable List<Long> areaIds,
                                            @Nullable List<Long> connectionIds, @Nullable List<Long> changingConnectionIds,
                                            @Nullable List<Long> taskIds,
-                                           @Nullable Boolean mcp, @Nullable Boolean a2a) {
+                                           @Nullable Boolean mcp, @Nullable Boolean a2a, OwnTools tools) {
         String newName = name == null ? null : requireName(name);
         String newDescription = description == null ? null : checkedDescription(description);
         // Locked: two saves of the key's areas at the same time would otherwise merge them.
@@ -160,6 +175,9 @@ public class McpKeyService {
         tasks.assignMcpKey(tenantId, key.id(), taskIds);
         TenantMcpKey updated = keys.update(new TenantMcpKey(key.id(), key.tenantId(), newName == null ? key.name() : newName,
                 description == null ? key.description() : newDescription, key.keyPrefix(), key.keyHash(), webSearch == null ? key.webSearch() : webSearch, opensMcp, opensA2a,
+                tools.asksAssistant() == null ? key.asksAssistant() : tools.asksAssistant(),
+                tools.searchesKnowledge() == null ? key.searchesKnowledge() : tools.searchesKnowledge(),
+                tools.listsDocuments() == null ? key.listsDocuments() : tools.listsDocuments(),
                 key.createdAt(), key.lastUsedAt()));
         return Optional.of(response(updated));
     }
@@ -178,8 +196,46 @@ public class McpKeyService {
         String plainKey = newPlainKey();
         TenantMcpKey renewed = keys.update(new TenantMcpKey(key.id(), key.tenantId(), key.name(), key.description(),
                 displayPrefix(plainKey),
-                hash(plainKey), key.webSearch(), key.mcp(), key.a2a(), key.createdAt(), null));
+                hash(plainKey), key.webSearch(), key.mcp(), key.a2a(), key.asksAssistant(), key.searchesKnowledge(),
+                key.listsDocuments(), key.createdAt(), null));
         return Optional.of(new McpKeyCreatedResponse(response(renewed), plainKey));
+    }
+
+    /**
+     * Our own tools the key is offered at /mcp, by name (docs/architecture/mcp.md "The tools of a key"): what its
+     * three switches release, read_document with either way to a document's id, web_search with the key's web search
+     * where the tenant has one, the task tools only while a task is assigned to it. None for an unknown key. A2A is another door and has its own switch.
+     */
+    public Set<String> toolsOf(Long mcpKeyId) {
+        Optional<TenantMcpKey> found = keys.findById(mcpKeyId);
+        if (found.isEmpty()) {
+            return Set.of();
+        }
+        TenantMcpKey key = found.get();
+        Set<String> tools = new HashSet<>();
+        if (key.asksAssistant()) {
+            tools.add(AssistantMcpTools.ASK_ASSISTANT);
+            // A tenant answering through its agent takes no template (ChatService.prepareForAgent): none is offered.
+            if (connectionService.answeringAgent(key.tenantId()).isEmpty()) {
+                tools.add(AssistantMcpTools.LIST_TEMPLATES);
+            }
+        }
+        if (key.searchesKnowledge()) {
+            tools.add(KnowledgeMcpTools.SEARCH_KNOWLEDGE);
+        }
+        if (key.listsDocuments()) {
+            tools.add(KnowledgeMcpTools.LIST_DOCUMENTS);
+        }
+        if (key.searchesKnowledge() || key.listsDocuments()) {
+            tools.add(KnowledgeMcpTools.READ_DOCUMENT);
+        }
+        if (key.webSearch() && searchesWeb(key.tenantId())) {
+            tools.add(WebMcpTools.WEB_SEARCH);
+        }
+        if (!tasks.taskIdsOfMcpKey(mcpKeyId).isEmpty()) {
+            tools.addAll(List.of(TaskMcpTools.LIST_TASKS, TaskMcpTools.RUN_TASK, TaskMcpTools.TASK_RUN));
+        }
+        return tools;
     }
 
     /** What the key releases, in the tenant admin's words; empty: none (or an unknown key). */
@@ -189,7 +245,7 @@ public class McpKeyService {
 
     /**
      * What the tenant's assistant does for an asker of this key beyond the documents: the web search the key allows
-     * (with the tenant's catalog entry), code in the tenant's sandbox, the key's connected software. A general chat
+     * (with the tenant's catalog entry and a key for it - as the tool is offered), code in the tenant's sandbox, the key's connected software. A general chat
      * reads it in the topic's description - without it, it kept those parts of a question and said it had no such tool
      * (the general chat's test, 8 November 2026). Empty: none of them - and for a tenant answering through its agent,
      * whose tools are the agent's matter. The software is what ask_assistant is offered, from the same list.
@@ -200,7 +256,7 @@ public class McpKeyService {
             return Optional.empty();
         }
         List<String> offers = new ArrayList<>();
-        if (key.get().webSearch() && hasWebSearch(key.get().tenantId())) {
+        if (key.get().webSearch() && searchesWeb(key.get().tenantId())) {
             offers.add("search the web");
         }
         if (tenants.findById(key.get().tenantId()).map(McpKeyService::hasSandbox).orElse(false)) {
@@ -218,8 +274,42 @@ public class McpKeyService {
                 + "company, with their full context.");
     }
 
-    private boolean hasWebSearch(Long tenantId) {
-        return models.findUsable(tenantId).stream().anyMatch(model -> model.kind() == ModelKind.WEB_SEARCH);
+    /**
+     * Where the client's model looks on when the documents do not hold what was asked - the key's software passed
+     * through, by name: its tools the client calls itself. A model that searches by itself otherwise stops at "nothing
+     * found", although the answer is one tool away (a small model did, in a test of 21 December 2026) - the same step
+     * the chat takes before it says so. Only software with a reading tool turned on, so nothing is named the client
+     * cannot call. Software the client reaches through the assistant alone is not named (decided 21 December 2026):
+     * ask_assistant's description says it, and the hint would send a model to a second model's answer. Not in a
+     * tool's description either: what lies where the tenant admin says better, in the key's description. Empty: none.
+     */
+    public Optional<String> softwareHintOf(Long mcpKeyId) {
+        Optional<TenantMcpKey> key = keys.findById(mcpKeyId);
+        if (key.isEmpty()) {
+            return Optional.empty();
+        }
+        List<String> passed = new ArrayList<>();
+        for (McpTools.Offered offered : mcpTools.forMcpKey(key.get().tenantId(), mcpKeyId)) {
+            McpConnection connection = offered.connection();
+            if (connection.passesThrough() && connection.protocol() == McpConnectionProtocol.MCP
+                    && !passed.contains(connection.name())) {
+                passed.add(connection.name());
+            }
+        }
+        return softwareHint(passed);
+    }
+
+    static Optional<String> softwareHint(List<String> passed) {
+        if (passed.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("What the documents do not hold may be in the company's connected software: "
+                + String.join(", ", passed) + " - call their tools, whose descriptions start with [<software>].");
+    }
+
+    /** The tenant has the web search with a key for it - a tool that could only fail is not offered. */
+    private boolean searchesWeb(Long tenantId) {
+        return tenants.findById(tenantId).map(webSearch::availableFor).orElse(false);
     }
 
     /** Configured is enough - checking the instances on every list of tools would wait on them; a call says if down. */

@@ -273,8 +273,11 @@ knowledge sources read it without a line changed in them; most of roadmap point 
   `days` (IMAP `SEARCH SINCE`, the internal date) is a folder `<date>_<UID>` (UTC date; the UID is stable within a
   mailbox folder, so the path is). `list("/<message>")`: its attachments - every part with a file name, except one
   embedded in an HTML text (a part of `multipart/related` after its first: a signature's logo) - and `mail.txt` (from,
-  to, date, subject and the first text part; HTML without its tags, script and style - by steps linear in the text's
-  length: anyone can send a mail, and a backtracking pattern could be held up by one made for it; a text whose
+  to, cc, date, subject and the first text part, laid out by `de.alpdesk.mail.MailText` and walked by
+  `de.alpdesk.mail.MimeMail` - the one layout an `.eml` or `.msg` document has too, ai-features.md "Mails"; it changed
+  on 21 December 2026 for three kinds of mail only, which a knowledge source embeds again once: a `Cc` line when there
+  is one, a name with umlauts as written instead of RFC 2047-encoded, an HTML text with its entities decoded and its
+  lines kept; HTML without its tags, script and style - by steps linear in the text's length: anyone can send a mail, and a backtracking pattern could be held up by one made for it; a text whose
   character set or transfer encoding nobody knows, or whose encoded text is broken, is passed over for the mail's
   other text part - left out with a note when there is none -, the message and its attachments listed all the same;
   only what the mail itself causes counts, a server refusing the part fails the run as before - one such mail would otherwise fail every run over the mailbox for as long as it is in the days read). Apple Mail's attachments marked inline in
@@ -282,6 +285,10 @@ knowledge sources read it without a line changed in them; most of roadmap point 
   attachments are files, its headers and text go into `mail.txt` below "--- Forwarded message ---"; such a mail is
   fetched whole once and parsed locally (a nested message's parts fetched one by one came back empty from GreenMail),
   every other mail is listed from its structure without downloading it. Two attachments of one name: "name (2).pdf".
+  A mail's first 1,000 attachments are files (`MAX_ATTACHMENTS`), `mail.txt` says how many more there are: anyone can
+  send a mail of a megabyte with 50,000 of one name, which held one of the two threads all tenants' runs share for
+  48 seconds, every run anew (security review 23 December 2026). A mail forwarding another with more than 100,000
+  boundary lines is not parsed: `mail.txt` alone, with the header block and a line saying so.
   An attachment's listed size is the server's (encoded) - only to see a change; it is read when asked for, the session
   keeping the one message and file last read.
 - **Never written**: `write` answers `fileStore.notWritable`; the switch "Aufgaben dürfen hier schreiben" is refused for
@@ -297,8 +304,9 @@ knowledge sources read it without a line changed in them; most of roadmap point 
   never asks to write into a mailbox; another host, port, user or connection needs the password again.
 - **Specs**: `MailboxStoreSpec` against GreenMail's IMAP (no container, runs always): saved and checked, password not
   sent back, writing refused, plain IMAP only to an internal host, a wrong password; the listing (the last days only,
-  attachments and `mail.txt`, the embedded logo left out, a forwarded message unpacked, nothing marked seen); a task
-  reading attachments into rows, once; a knowledge source syncing a mailbox.
+  attachments and `mail.txt`, the embedded logo left out, a forwarded message unpacked, nothing marked seen); `mail.txt`
+  exactly, character by character, and an `.eml` of the same message reading the same (plus its attachments' line); a
+  task reading attachments into rows, once; a knowledge source syncing a mailbox.
 
 ## API and frontend
 

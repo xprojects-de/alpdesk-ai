@@ -62,7 +62,7 @@ class GeneralChatSpec extends Specification {
 
         and: "the general chat, without documents of its own, is told the topics' passages are documents too"
         systemPrompt().contains("The company has no documents of its own to search")
-        systemPrompt().contains("Passages a software's search tool returns are the\ncompany's documents too")
+        systemPrompt().contains("search tool returns are the company's documents too")
         systemPrompt().contains("a document's id holds only within the software that gave it")
     }
 

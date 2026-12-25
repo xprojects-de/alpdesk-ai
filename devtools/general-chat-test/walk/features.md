@@ -12,7 +12,7 @@ model), `scenarios.py` (a real model), a spec the skill starts, or the smoke tes
 **A new feature gets its line here in the same change** - with the step or check that runs it, or as *specs only*
 so the gap is seen.
 
-291 features: 245 run end to end, 37 specs only, 9 not run.
+301 features: 254 run end to end, 38 specs only, 9 not run.
 
 ## Sign-in & sessions
 
@@ -126,9 +126,9 @@ so the gap is seen.
 |---|---|---|---|
 | KNOW-01 | Document list with status (waiting, processing, ready, failed with reason), area, folder, source ("Quelle"), waiting count, paging 50/100/all, sticky headers | both | walk B4 |
 | KNOW-02 | Upload a single document (up to 50 MB), embedded in the background | both | walk B4 |
-| KNOW-03 | Allowed types by content: PDF, DOCX, ODT, RTF, TXT, `.log`, Markdown, HTML, PPTX, XLSX, ODS, CSV; others refused (415); oversized Office part refused | both | walk B4, C4 |
+| KNOW-03 | Allowed types by content: PDF, DOCX, ODT, RTF, TXT, `.log`, Markdown, HTML, PPTX, XLSX, ODS, CSV and the old DOC, XLS, PPT; mails (EML, MSG) as header block and text, their attachments named, not read; others refused (415), an OLE2 file of another kind too; password-protected Office files refused (400); oversized Office part or compressed drawing refused | both | walk B4, C4 |
 | KNOW-04 | ZIP import with folders (paths as keys, folder column), result dialog per file (CREATED / REPLACED / UNCHANGED / DUPLICATE / SKIPPED); re-import replaces changed, leaves unchanged | both | walk B5, C4 |
-| KNOW-05 | Images (PNG, JPEG, GIF, BMP) and scanned PDF pages read by the catalog's scan-reading chat model before embedding; refused without it | both | walk B4, C4 |
+| KNOW-05 | Images (PNG, JPEG, GIF, BMP, TIFF - a TIFF page by page, up to 200 pages, a page that cannot be read named) and scanned PDF pages read by the catalog's scan-reading chat model before embedding; refused without it | both | walk B4, C4 |
 | KNOW-06 | "Erneut versuchen" for a failed document (or one stuck > 30 min) | both | **specs only** - no step yet |
 | KNOW-07 | "Alle Dokumente neu einbetten" (confirmed, costs like a new upload) | both | walk B6 |
 | KNOW-08 | Delete a document | both | walk B6 |
@@ -211,18 +211,21 @@ so the gap is seen.
 | CHAT-29 | Tenant answering through its A2A agent: every question goes to the agent, streamed status, question back ("wartet auf Ihre Antwort") answered by the next message, uploads sent along, skills as chips, model and template hidden | both | walk B11; `check.py` (the agent's part, after `setup.py a2a`) |
 | CHAT-30 | Large file handling tools `search_file` / `read_file_lines` (for files sent with a question) | both | `scenarios.py` |
 | CHAT-31 | Provider failures as readable errors (refused key, unknown model, rate limit, stalled stream, empty answer asked again once, runaway answer stopped) | both | **specs only** - no step yet |
+| CHAT-32 | The right tools for a question: a knowledge question searches the documents only (no software, no web, no code), a question for the software calls its tool, the web is searched after the documents | both | walk C4, C12, C16, B22 |
+| CHAT-33 | Code writes Office files in the sandbox - Word (python-docx), PowerPoint (python-pptx), Excel (openpyxl) - and hands them out with their type | both | walk C22 |
 
 ## Assistant settings & templates
 
 | Id | Feature | Mode | Runs in |
 |---|---|---|---|
 | ASST-01 | Instructions (up to 4000 chars) in the system prompt of every question | both | walk B7, C2 |
-| ASST-02 | Answer source: documents only / documents first (general knowledge marked) | both | walk B7 |
+| ASST-02 | Answer source: documents only / documents first (general knowledge marked) | both | walk B7, B22 |
 | ASST-03 | Creativity low/medium/high and reasoning off/low/medium/high | both | walk B7 |
 | ASST-04 | Number of search results (3-20) | both | walk B7 |
 | ASST-05 | Default model ("Standardmodell für Claude Code": MCP, A2A, API key without history, task drafts) | both | walk B7 |
 | ASST-06 | Image model choice | both | walk B7 |
 | ASST-07 | Chat templates CRUD: name, description, own instructions, any of the four settings | both | walk B7 |
+| ASST-08 | "Documents only" counts the connected software's results as the company's own: a question only a tool answers is answered through it, one neither the documents nor the software answer is refused | both | walk B22 |
 
 ## Connected software
 
@@ -259,6 +262,10 @@ so the gap is seen.
 | MCP-07 | Tool `list_templates`: names, each with its description | both | `check.py` |
 | MCP-08 | Tool `search_knowledge(query)` (passages with path, document id, where to read on; no chat model) | both | `check.py` |
 | MCP-09 | Tool `read_document(document, offset?)` by id | both | `check.py` |
+| MCP-18 | Tool `list_documents(filter?, area?, folder?, page?)`: what the key finds, each area apart, path, id, characters, date; a large group by folder, pages of 200; no chat model | both | `check.py` |
+| MCP-21 | Tool `web_search(query)` for a key with web search: the client's model searches the web itself with the tenant's Tavily key - pages with their addresses, no chat model, not the documents first, no limit, each search billed | both | `check.py` (after `setup.py full`) |
+| MCP-19 | `search_knowledge` and a `list_documents` filter without a match name the key's software passed through to look on in - a key without it reads the texts as before | both | **specs only** - no step yet |
+| MCP-20 | Tools per MCP key: the switches "ask the assistant", "search the knowledge", "list the documents" (off unless chosen) in the key's dialog; a tool switched off is not listed and its call an unknown tool; the task tools only with a task assigned | both | `check.py` (the list switch), walk B12 (the dialog) |
 | MCP-10 | Tools `list_tasks` (with each task's description), `run_task` (waits up to 60 s), `task_run` for the tasks assigned to the key | both | `scenarios.py` |
 | MCP-11 | Templates as MCP prompts (`prompts/list`, `prompts/get` with optional `question`; slash commands in the client) | both | `check.py` |
 | MCP-12 | Pass-through: reading tools of the key's software listed as `<connection>__<tool>` (max 32 chars) and called by the client; the result as the software sent it (long text, images, files with their type, web links as links, own resource links embedded); every failure a tool error | both | walk B12; `check.py` |

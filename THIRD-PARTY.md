@@ -8,7 +8,7 @@ unmodified libraries, or offer a permissive option.
 The licenses were read out of the resolved artifacts - POM metadata, `Bundle-License` in the jar manifests,
 `META-INF/LICENSE` files and source headers for the backend, the `license` field of each installed package for the
 frontend - not assumed. As of: backend `runtimeClasspath` and frontend `dependencies` of 23 October 2026, the AWS SDK and MSAL added 29 October 2026, Tika 4's
-libraries 6 November 2026, langchain4j's Bedrock module with the SDK's Bedrock and Netty clients 8 November 2026, Nimbus' OAuth SDK with its libraries 9 November 2026, Micronaut 5.2.6, the A2A SDK 1.5.1, MSAL 1.26.1 and openhtmltopdf 1.1.113 12 November 2026, the AWS SDK's modules on one version (2.57.3) 13 November 2026, Micronaut 5.2.8, langchain4j 1.24.0 (Jackson 2.23), the AWS SDK 2.59.9, langgraph4j 1.9.10, openhtmltopdf 1.1.117 and Angular 22.3 25 November 2026, langchain4j 1.24.1, the AWS SDK 2.59.16, langgraph4j 1.9.11, Nimbus' OAuth SDK 11.39.1 and marked 18.4 3 December 2026, Micronaut 5.2.9, the AWS SDK 2.60.1, langgraph4j 1.9.12, openhtmltopdf 1.2.4, Angular 22.3.2 and the sandbox's Pillow 13.0.0, pandas 3.1.2, Starlette 1.10.0, uvicorn 0.56.0, ONNX Runtime 1.32.0 and OpenCV 5.1.0 8 December 2026 (no new library, no new license).
+libraries 6 November 2026, langchain4j's Bedrock module with the SDK's Bedrock and Netty clients 8 November 2026, Nimbus' OAuth SDK with its libraries 9 November 2026, Micronaut 5.2.6, the A2A SDK 1.5.1, MSAL 1.26.1 and openhtmltopdf 1.1.113 12 November 2026, the AWS SDK's modules on one version (2.57.3) 13 November 2026, Micronaut 5.2.8, langchain4j 1.24.0 (Jackson 2.23), the AWS SDK 2.59.9, langgraph4j 1.9.10, openhtmltopdf 1.1.117 and Angular 22.3 25 November 2026, langchain4j 1.24.1, the AWS SDK 2.59.16, langgraph4j 1.9.11, Nimbus' OAuth SDK 11.39.1 and marked 18.4 3 December 2026, Micronaut 5.2.9, the AWS SDK 2.60.1, langgraph4j 1.9.12, openhtmltopdf 1.2.4, Angular 22.3.2 and the sandbox's Pillow 13.0.0, pandas 3.1.2, Starlette 1.10.0, uvicorn 0.56.0, ONNX Runtime 1.32.0 and OpenCV 5.1.0 8 December 2026 (no new library, no new license), Micronaut 5.2.10, langchain4j 1.25.0, the AWS SDK 2.61.4, langgraph4j 1.9.15, MINA SSHD 2.21.0, openhtmltopdf 1.2.9, Angular 22.3.4 and the sandbox's python-dateutil 4.0.0 (tzdata instead of six), Starlette 1.11.2 and uvicorn 0.58.0, with python-docx, python-pptx, lxml, XlsxWriter and typing_extensions new in the sandbox 21 December 2026.
 
 ## Backend (Java, shipped in the jar)
 
@@ -64,7 +64,7 @@ Most of the stack. Apache-2.0 asks for the license and the NOTICE contents to be
 | `com.google.protobuf:protobuf-java` | BSD-3-Clause | The A2A SDK's wire format (generated from the specification's protobuf) |
 | `com.vladsch.flexmark:*` | BSD-2-Clause | Markdown |
 | `org.commonmark:commonmark`, `commonmark-ext-gfm-tables`, `commonmark-ext-gfm-strikethrough` | BSD-2-Clause | Markdown for Tika's parsers |
-| `com.adobe.xmp:xmpcore`, `org.ow2.asm:asm`, `com.github.virtuald:curvesapi`, `org.tallison:jmatio`, `com.github.jai-imageio:jai-imageio-core` | BSD-3-Clause | Dependencies of Tika and POI |
+| `com.adobe.xmp:xmpcore`, `org.ow2.asm:asm`, `com.github.virtuald:curvesapi`, `org.tallison:jmatio` | BSD-3-Clause | Dependencies of Tika and POI |
 | `jakarta.activation:jakarta.activation-api`, `org.eclipse.angus:angus-activation` | EDL-1.0 (BSD-3-Clause) | Jakarta Activation |
 
 ### Weak copyleft and dual licenses
@@ -138,11 +138,14 @@ are available from Ubuntu as above. The Python libraries in its venv, exactly as
 | Library | License |
 |---|---|
 | numpy (its wheel bundles OpenBLAS, BSD-3-Clause, and the GCC runtime, GPL-3.0 with the GCC Runtime Library Exception) | BSD-3-Clause |
-| pandas, contourpy, cycler, kiwisolver | BSD-3-Clause |
+| pandas, contourpy, cycler, kiwisolver, python-dateutil | BSD-3-Clause |
 | matplotlib (bundles FreeType, FTL, and Qhull) | Matplotlib License (PSF-based) |
-| openpyxl, et_xmlfile, fonttools, pyparsing, six | MIT |
+| openpyxl, et_xmlfile, fonttools, pyparsing, python-docx, python-pptx | MIT |
+| lxml (its wheel bundles libxml2 and libxslt, MIT; parts from CPython, PSF-2.0) | BSD-3-Clause |
+| XlsxWriter | BSD-2-Clause |
+| typing_extensions | PSF-2.0 |
+| tzdata | Apache-2.0 |
 | pillow | MIT-CMU (HPND) |
-| python-dateutil | Apache-2.0 or BSD-3-Clause |
 | packaging | Apache-2.0 or BSD-2-Clause |
 
 The sandbox's HTTP server runs from a venv of its own, exactly as pinned in `Backend/podman/sandbox/requirements-server.txt`:

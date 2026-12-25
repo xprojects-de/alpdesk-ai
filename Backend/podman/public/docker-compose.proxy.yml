@@ -38,7 +38,7 @@ services:
     restart: always
 
   alpdesk-ai:
-    image: ghcr.io/xprojects-de/alpdesk-ai:2.0.1
+    image: ghcr.io/xprojects-de/alpdesk-ai:2.1.0
     container_name: alpdesk-ai
 
     ports:
@@ -79,6 +79,8 @@ services:
       # Optional: the daily report by e-mail (README "Daily report") - nothing is sent without a mail server and recipients.
       # The chat's files (README.md "Configuration"): the size a video may have; how long files stay - a video the hours
       # after its upload, every other file the days after it was stored (set empty: kept) -; when the cleanup runs.
+      # The rounds the assistant may take for one answer (README.md "Configuration") - each is a call of the model.
+      APP_CHAT_ROUNDS: "${APP_CHAT_ROUNDS:-12}"
       APP_CHAT_VIDEO_MAX_SIZE: "${APP_CHAT_VIDEO_MAX_SIZE:-500MB}"
       APP_CHAT_VIDEO_ROUNDS: "${APP_CHAT_VIDEO_ROUNDS:-16}"
       APP_A2A_TIMEOUT: "${APP_A2A_TIMEOUT:-10m}"

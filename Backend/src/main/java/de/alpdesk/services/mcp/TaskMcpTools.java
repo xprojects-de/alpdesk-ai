@@ -1,5 +1,6 @@
 package de.alpdesk.services.mcp;
 
+import de.alpdesk.entities.task.RunState;
 import de.alpdesk.entities.task.Task;
 import de.alpdesk.entities.task.TaskRun;
 import de.alpdesk.services.common.ServiceException;
@@ -185,7 +186,11 @@ public class TaskMcpTools {
             }
         }
         List<TaskService.Finding> findings = tasks.findings(tenantId, run);
-        text.append(findings.isEmpty() ? " - nothing to report." : " - " + findings.size() + " check point(s) need attention:");
+        if (!findings.isEmpty()) {
+            text.append(" - ").append(findings.size()).append(" check point(s) need attention:");
+        } else if (run.state() == RunState.DONE) {
+            text.append(" - nothing to report.");
+        }
         for (TaskService.Finding finding : findings) {
             text.append("\n- ").append(finding.checkPoint()).append(" (").append(finding.severity().toLowerCase())
                     .append(", ").append(finding.status()).append("): ").append(finding.note());

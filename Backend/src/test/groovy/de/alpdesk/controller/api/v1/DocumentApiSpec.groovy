@@ -2,6 +2,10 @@ package de.alpdesk.controller.api.v1
 
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
+import de.alpdesk.services.document.MimeMails
+import de.alpdesk.services.document.OldOffice
+import de.alpdesk.services.document.Tiffs
+import de.alpdesk.services.document.OutlookMail
 import io.micronaut.core.type.Argument
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpStatus
@@ -123,6 +127,113 @@ class DocumentApiSpec extends Specification {
         unchanged.body.id == created.body.id
         unchanged.body.status == "READY"
         fake.embeddings.size() == 2
+    }
+
+    def "an old Excel file pushed is embedded - pushed again unchanged it is not embedded again"() {
+        given:
+        def tenant = api.tenant()
+        userWithModel(tenant)
+        def key = apiKey(tenant)
+
+        when:
+        def created = pushBytes(key, "preise.xls", OldOffice.xls(), "prices-2027")
+
+        then:
+        created.status == HttpStatus.CREATED
+        created.body.contentType == "application/vnd.ms-excel"
+        awaitDocument(tenant, created.body.id).status == "READY"
+        fake.embeddings.size() == 1
+        fake.embeddings[0].texts.any { it.contains("Brennerdüse Größe 3") }
+
+        when: "the same file again"
+        def unchanged = pushBytes(key, "preise.xls", OldOffice.xls(), "prices-2027")
+
+        then: "nothing is embedded"
+        unchanged.status == HttpStatus.OK
+        unchanged.body.id == created.body.id
+        unchanged.body.status == "READY"
+        fake.embeddings.size() == 1
+
+        when: "a new version"
+        def replaced = pushBytes(key, "preise.xls", OldOffice.xls("Brennerdüse Größe 4"), "prices-2027")
+
+        then:
+        replaced.body.id == created.body.id
+        awaitDocument(tenant, created.body.id).status == "READY"
+        fake.embeddings.size() == 2
+    }
+
+    def "a mail pushed is embedded with its header block - pushed again unchanged it is not embedded again: #kind"() {
+        given:
+        def tenant = api.tenant()
+        userWithModel(tenant)
+        def key = apiKey(tenant)
+
+        when:
+        def created = pushBytes(key, name, content, "mail-4711")
+
+        then:
+        created.status == HttpStatus.CREATED
+        created.body.contentType == type
+        awaitDocument(tenant, created.body.id).status == "READY"
+        fake.embeddings.size() == 1
+        fake.embeddings[0].texts.any { it.contains("From: Anna Beispiel <anna@musterfirma.example.com>") && it.contains(text) }
+
+        when: "the same mail again"
+        def unchanged = pushBytes(key, name, content, "mail-4711")
+
+        then: "nothing is embedded"
+        unchanged.status == HttpStatus.OK
+        unchanged.body.id == created.body.id
+        fake.embeddings.size() == 1
+
+        where:
+        kind  | name          | content                                                         | type                         | text
+        "EML" | "wartung.eml" | MimeMails.eml(text: "Der Brenner wird im April gewartet.")      | "message/rfc822"             | "Der Brenner wird im April gewartet."
+        "MSG" | "wartung.msg" | OutlookMail.msg(subject: "Wartung der Anlage", from: ["Anna Beispiel", "anna@musterfirma.example.com"], body: "Der Kompressor wird im Mai gewartet.") | "application/vnd.ms-outlook" | "Der Kompressor wird im Mai gewartet."
+    }
+
+    def "a TIFF pushed is read page by page by the scan reader - pushed again unchanged it is not read again"() {
+        given:
+        def tenant = api.tenant()
+        def token = userWithModel(tenant)
+        api.call(token, "PUT", "/tenant/admin/provider-keys/GEMINI", [apiKey: "own-gemini-key-12"])
+        api.allow(tenant.id, api.chatModel("GEMINI", [readsScans: true]))
+        def key = apiKey(tenant)
+        def fax = Tiffs.pages(2)
+
+        when:
+        def created = pushBytes(key, "lieferschein.tif", fax, "dms-4711")
+
+        then:
+        created.status == HttpStatus.CREATED
+        created.body.contentType == "image/tiff"
+        awaitDocument(tenant, created.body.id).status == "READY"
+        fake.chats.size() == 2
+        fake.embeddings.size() == 1
+
+        when: "the same file again"
+        def unchanged = pushBytes(key, "lieferschein.tif", fax, "dms-4711")
+
+        then: "neither read nor embedded again"
+        unchanged.status == HttpStatus.OK
+        unchanged.body.id == created.body.id
+        unchanged.body.status == "READY"
+        fake.chats.size() == 2
+        fake.embeddings.size() == 1
+    }
+
+    def "an OLE2 file that is neither Word, Excel nor PowerPoint is refused with 415 - whatever its name"() {
+        given:
+        def tenant = api.tenant()
+        userWithModel(tenant)
+
+        when:
+        client.toBlocking().exchange(request(apiKey(tenant), "daten.doc", OldOffice.otherOle2()))
+
+        then:
+        def e = thrown(HttpClientResponseException)
+        e.status == HttpStatus.UNSUPPORTED_MEDIA_TYPE
     }
 
     def "an unchanged push embeds a document again whose embedding failed"() {
@@ -253,6 +364,11 @@ class DocumentApiSpec extends Specification {
     /** Pushes a document with an externalId: [status: ..., body: the document]. */
     private Map push(String key, String fileName, String text, String externalId) {
         def response = client.toBlocking().exchange(request(key, fileName, text.getBytes("UTF-8"), externalId), Map)
+        [status: response.status, body: response.body()]
+    }
+
+    private Map pushBytes(String key, String fileName, byte[] content, String externalId) {
+        def response = client.toBlocking().exchange(request(key, fileName, content, externalId), Map)
         [status: response.status, body: response.body()]
     }
 

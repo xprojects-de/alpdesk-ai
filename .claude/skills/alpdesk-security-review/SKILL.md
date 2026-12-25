@@ -33,11 +33,11 @@ premise no longer holds.
   header style, "Teile 1-4", "Teile 5-8" and "Teile 9-12"):
   - "1: Anmeldung & Sitzung" - Admin-Login, Login der Mandanten-Benutzer, JWT, Sitzungsende, WAM, Produktions-Geheimnisse, Frontend-Token
   - "2: Rechte & Mandantentrennung" - eine Rolle je Controller, Mandant nur aus TenantContext, fremde Ids, Admin vs. Mandanten-Admin
-  - "3: API-Keys & Client-Software-API" - ai_-Keys, /api/v1 (Dokumente, Chat, Dateien, Vorlagen, Aufgaben eines Keys), Swagger, MCP-Keys (mehrere je Mandant, Bereiche und Websuche je Key, die zwei Türen mcp und a2a), /mcp (ask_assistant, search_knowledge, read_document, run_task / task_run) und /a2a (die anonyme Card, die Extended Card des Keys, Tasks gehören ihrem Key, Webhooks)
+  - "3: API-Keys & Client-Software-API" - ai_-Keys, /api/v1 (Dokumente, Chat, Dateien, Vorlagen, Aufgaben eines Keys), Swagger, MCP-Keys (mehrere je Mandant, Bereiche und Websuche je Key, die zwei Türen mcp und a2a), /mcp (ask_assistant, search_knowledge, list_documents, read_document, run_task / task_run) und /a2a (die anonyme Card, die Extended Card des Keys, Tasks gehören ihrem Key, Webhooks)
   - "4: Geheimnisse & Logs" - SecretCipher, Provider-Keys, keyHint, Logs, Fehlermeldungen, was an Provider geht, Anwendungslog und Tagesbericht (nichts vom Inhalt eines Mandanten)
   - "5: Eingaben & Dateien" - Uploads, ZIP, Tika, ffmpeg, Videos, Speicherpfade, Logos, Größenlimits, XSS im Chat, Handbuch-Websites (Sandbox, signierte Adresse), Dateien einer Wissensquelle
   - "6: Modell-Server & angebundene Software (MCP)" - SSRF über Modell-Server und MCP-Verbindungen (interne Adressen, Weiterleitungen, der Key nur an seinen Host), Dateien als Link, der Reranker; baut die Tabelle der ausgehenden Verbindungen
-  - "7: Wissensbereiche & Gruppen" - wer welche Dokumente findet: Benutzer (über seine Gruppen), Mandanten-Admin, API-Key, jeder MCP-Key (auch search_knowledge / read_document); Suche, Push, Verschieben, Löschen, Wissensquellen; Rechte der Benutzergruppen (Bereiche, Stufe je Software), WAM-Gruppen
+  - "7: Wissensbereiche & Gruppen" - wer welche Dokumente findet: Benutzer (über seine Gruppen), Mandanten-Admin, API-Key, jeder MCP-Key (auch search_knowledge / list_documents / read_document); Suche, Push, Verschieben, Löschen, Wissensquellen; Rechte der Benutzergruppen (Bereiche, Stufe je Software), WAM-Gruppen
   - "8: Sandbox" - Python/Shell im Chat: eine Sandbox je Mandant, Token, Isolation ohne Privilegien (seccomp, rlimits), Dateien der Sitzung, Aufräumen
   - "9: Dateiablagen" - SFTP/FTPS: Fingerprint vor dem Passwort; S3: eigener Access-Key, Endpoint; SharePoint: Secret nur an den Login, Token nur an Graph; IMAP: nur verschlüsselt außer zu internen Hosts, nur lesend; interne Hosts, Ordner wählen, Schreiben nur mit Schalter
   - "10: Aufgaben" - der Text einer Aufgabe als Daten, Logzeilen und Dokumente als Prompt Injection am Modell eines Schritts, Start nur mit Schalter und zugewiesenem Key, Pfade nur aus Platzhaltern, Formelschutz in der CSV, call_tool ohne Person nur lesend als Quelle, was an Werkzeug, Agent und Mail geht
@@ -190,7 +190,9 @@ MCP, size limits), `Backend/podman/**` (Caddyfile, compose files, `.env.example`
      `TenantApiKeySpec`; nothing of `/admin`, `/tenant/admin`, `/tenant/ai`); `/api/v1/tasks` lists and starts only the tasks a
      tenant admin assigned to the key (404 for any other; `apiKey.taskUnknown` for another tenant's task put on a key),
      `run_task` / `task_run` only the tasks assigned to the MCP key (another key of the tenant none; `mcpKey.unknownTask`
-     for another tenant's task put on a key), and both give back the findings and the answers
+     for another tenant's task put on a key; **the tools of a key** - mcp.md "The tools of a key": a tool switched off
+     for the key, or a task tool without a task, is neither listed nor callable, `BrandedMcpServer.notOffered` checked
+     before the SDK runs it), and both give back the findings and the answers
      handed on - never the lines read (tasks.md "Starting without a person"). **The A2A door** (a2a.md "The doors of a
      key", "The server"): a key opens `/a2a` only with its `a2a` switch and `/mcp` only with `mcp` (401 elsewhere, also
      below a context path; at least one door, `mcpKey.noDoor`; existing keys MCP only); at `/a2a` the key reaches
@@ -266,7 +268,13 @@ MCP, size limits), `Backend/podman/**` (Caddyfile, compose files, `.env.example`
    - Special care: ZIP (path traversal `..`, absolute paths, entry and total size, entry count, nested archives),
      limits checked **before** reading into memory; an Office file's parts counted while unpacked, before it is parsed
      (`DocumentTextExtractor.requireModestParts`: 200 MB a part, 500 MB all together, 10,000 parts - one limit alone
-     leaves many parts just below it); type recognised by content, not by name; the ffmpeg call (argument
+     leaves many parts just below it); the old Office formats (`.doc`, `.xls`, `.ppt` - OLE2, not a ZIP) under a
+     guard of their own before Tika parses them (`OleCompressedData.requireModest`: every zlib stream of the container
+     inflated and counted); a mail (`.eml`, `.msg` - `MailDocument`, `mail/MimeMail`) never decoding or parsing an
+     attachment, its nested parts followed `MimeMail.MAX_NESTING` levels deep and no further, its HTML reduced to text
+     by linear steps and nothing it points to fetched; a TIFF decoded one page at a time (`DocumentImages.ImagePages`:
+     a strip over `MAX_TIFF_STRIP_BYTES` refused before it is allocated, the pages counted to a limit, at most 200
+     read into the knowledge and 20 in the chat); type recognised by content, not by name; the ffmpeg call (argument
      list vs. shell, file names in arguments, timeouts, temporary files removed); storage keys never built from a user's
      file name (traversal); a downloaded file's name and content type in the response headers (header injection,
      HTML served inline from our origin); the logo (SVG with script, size, type); the context path written into
@@ -646,7 +654,8 @@ MCP, size limits), `Backend/podman/**` (Caddyfile, compose files, `.env.example`
      `…/controller/chat/ChatController.java` (`actions/{id}/run|cancel`),
      `…/services/mcp/{AssistantMcpTools,KnowledgeMcpTools}.java` (only what an MCP client's own model gets, and
      that no tool is marked as writing)
-   - the web search: `…/services/tools/{WebSearchTool,WebSearchAccess,TavilySearch}.java`, `…/services/chat/ChatService.java`
+   - the web search: `…/services/tools/{WebSearchTool,WebSearchAccess,TenantWebSearch,TavilySearch}.java`,
+     `…/services/mcp/WebMcpTools.java` (the MCP server's `web_search`), `…/services/chat/ChatService.java`
      (`WEB_RULES`, where `searchesWeb` is set), `…/services/mcp/McpKeyService.java` (`searchesWeb`, `switchWebSearch`),
      `…/controller/mcp/{TenantAdminMcpKeyController,McpKeyAdminController}.java` (`/web-search`),
      `…/repositories/tenant/UserGroupRepository.java` (`searchesWeb` under the WAM rule)
@@ -671,9 +680,14 @@ MCP, size limits), `Backend/podman/**` (Caddyfile, compose files, `.env.example`
        (no tenant-entered URL, no SSRF question); the key goes only to Tavily and never into a log line or an error the
        model reads (`e.toString()` of a refused call); who may search is decided on the server - a group under the WAM
        rule, an API key, the MCP server, never a task - and the switches' routes have their roles; a page's address
-       becomes a link in the chat only for http(s), opened with `noopener noreferrer`.
+       becomes a link in the chat only for http(s), opened with `noopener noreferrer`. **At `/mcp`** a key with web
+       search is offered `web_search` itself ([mcp.md](../../../docs/architecture/mcp.md) "Searching the web"): the
+       client's model writes the query, the documents are not asked first and there is no limit of searches - decided,
+       SECURITY.md says so, not a finding; to check: offered and callable only with the key's switch and the
+       tenant's entry and key, the query cut, the pages headed as unchecked, the Tavily key and Tavily's answer in no
+       tool error or log line, each search recorded.
    - Specs: `services.mcp.McpToolsSpec`, `controller.mcp.McpSpec`, `services.tools.ToolboxSpec`,
-     `controller.chat.ChatSpec`, `WebSearchSpec`, `services.tools.TavilySearchSpec`; frontend
+     `controller.chat.ChatSpec`, `WebSearchSpec`, `controller.mcp.McpWebSearchSpec`, `services.tools.TavilySearchSpec`; frontend
      `utils/chat.util.spec.ts` (`answerSource`), `utils/chat-action.util.spec.ts`.
 
 ## The checklist (every agent, for every entry point of its part)

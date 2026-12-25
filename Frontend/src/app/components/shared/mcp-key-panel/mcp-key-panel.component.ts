@@ -347,6 +347,7 @@ export class McpKeyPanelComponent implements OnInit {
         keepsHistory: false,
         description: true,
         doors: true,
+        tools: true,
         changing: this.connections().some(changeable),
     }));
 

@@ -6,6 +6,156 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
+## [2.1.0] - 2026-12-24
+
+### Added
+
+- **The MCP server lists the documents**: a new tool `list_documents` shows an MCP client (Claude Code, claude.ai,
+  Cowork, Copilot) which documents its key finds - the company knowledge and each of the key's areas apart, one line
+  per document with path, id, length and last change; `filter` (words of the path), `area`, `folder` and pages of
+  200 narrow it down, and a large knowledge shows its folders first. No model is called.
+- **The MCP server's tools are switched per MCP key**: the key's dialog has three switches - MCP clients may ask the
+  assistant (`ask_assistant`, `list_templates`, the templates as prompts), search the knowledge (`search_knowledge`),
+  list the documents (`list_documents`); `read_document` goes with searching or listing. Asking and searching are on
+  for every key, **listing is off until you switch it on** - also for the keys you have. A tenant whose knowledge is
+  all in its connected software can turn our tools off and offer the software alone.
+- **The MCP server searches the web**: an MCP key with web search now also offers its client (Claude Code, claude.ai,
+  Cowork, Copilot) the tool `web_search` - the client's own model searches the web with your Tavily key and gets the
+  best pages with their addresses. **MCP keys that already have web search on get the tool with this update.** Unlike
+  the assistant's own search it does not ask the documents first and has no limit per answer; every search is billed
+  and shows in the usage. Switch web search off at a key whose clients should not search themselves.
+- **Old Word, Excel and PowerPoint files** (`.doc`, `.xls`, `.ppt`) are read like the other documents - uploaded, in a
+  ZIP archive, pushed through `/api/v1/documents`, from a knowledge source's folder, and as files in the chat.
+  Recognised by their content; macros in them are never run. A file made to unpack into more than 500 MB is refused.
+- **Mails** (`.eml`, and Outlook's `.msg`) are read like the other documents - uploaded, in a ZIP archive, pushed
+  through `/api/v1/documents`, from a knowledge source's folder, and as files in the chat: sender, recipients, date,
+  subject and text, then a line "Attachments: ... - not read" naming the attachments, which are not read (a forwarded
+  mail neither). Nothing a mail's HTML points to is loaded. An encrypted mail is refused as having no text.
+- **TIFF scans** (`.tif`, `.tiff`) are read like the other images by the model that reads scans - uploaded, in a ZIP
+  archive, pushed through `/api/v1/documents`, from a knowledge source's folder (only while the tenant has that model),
+  and as files in the chat. A TIFF of several pages is read page by page, up to 200 pages; the pages after them are
+  named as not read in the document, and a page that cannot be read (a compression that is not supported, a broken
+  page) is named as such while the others are read. **One model call per page**, recorded as usage - a large archive
+  of scans costs accordingly on its first sync. Without the model a TIFF is refused like any image. In the chat a TIFF
+  may have up to 20 pages, like a scanned PDF.
+- A mailbox store's `mail.txt` reads like a filed mail: a `Cc` line, names with umlauts as written, an HTML-only mail
+  with its umlauts (`&uuml;`) and line breaks. Such mails are embedded again once on a knowledge source's next run -
+  and **read again once by a scheduled task over the mailbox**: a task that reads `mail.txt` takes them for new and
+  reports or passes on what it finds in them a second time. Pause such a task for its first run after the update, or
+  expect that one repetition. A `mail.txt` document of a knowledge source that was **deleted by hand comes back once**
+  on that run, where the new layout changed its text - delete it again.
+- **Word and PowerPoint files from code**: the assistant's Python in the sandbox can now write and read Word
+  (`.docx`) and PowerPoint (`.pptx`) files, next to Excel (`.xlsx`) as before - a report or a set of slides built from
+  the question's data and handed out with the answer. An installation with code execution takes it with the new
+  sandbox image.
+- "Caches the prompt" at a model on Amazon Bedrock (on by default, nothing changes for the models there are): switch
+  it off for a model without Bedrock's prompt caching, such as Qwen, Llama or Mistral.
+
+### Changed
+
+- **An answer may take 12 rounds instead of 6**: in every round but the last the assistant may call tools - search,
+  read, ask the connected software. A question to connected software is often a chain (find the customer, the year,
+  the accounts, read, calculate); a model that takes one step per round ran out of rounds and showed the call it
+  still wanted as text instead of an answer. Most answers still take three or four rounds; a long chain now costs up
+  to 12 calls of the model. `APP_CHAT_ROUNDS` changes the number (new in the compose files, nothing to do for the
+  default) - lower it for a model that tends to search on and on, to no less than 2. A model on your own server needs
+  enough context length for a long chain: every round sends the earlier tool results again.
+- **The MCP server's task tools only with a task**: `list_tasks`, `run_task` and `task_run` are offered to an MCP key
+  only while a scheduled task is assigned to it. Before, every key listed them.
+- **An MCP client that searches by itself is pointed to the connected software**: for an MCP key with software
+  passed through to MCP clients, a `search_knowledge` that finds no passage now ends with a sentence naming that
+  software, and so does a `list_documents` filter that matches no document. A small model used to stop at "nothing
+  found" although the answer was one tool call away. Other keys read the same texts as before. What lies in which
+  software is best said in the MCP key's description, which a client's model reads with every question.
+- Libraries updated: Micronaut 5.2.10 (with the fixes of its network library), the AI provider library 1.25.0, the
+  AWS library 2.61.4, the PDF library 1.2.9 and Angular 22.3.4.
+- The sandbox images come with updated libraries (python-dateutil 4.0.0 with its own time zone data, Starlette 1.11.2,
+  uvicorn 0.58.0).
+
+### Fixed
+
+- **A conversation keeps its template when you leave the chat page and come back**: the template choice showed
+  "Standard" again, and the next question went without the template. Stopping an answer of a tenant's A2A agent now
+  says that nothing of it is saved.
+- **A long answer in one piece is no longer cut off after five minutes**: the MCP server's `ask_assistant`,
+  `POST /api/v1/chat` and `/a2a` send nothing until the answer is done, and the server closed such a connection after
+  five quiet minutes - the answer went on unseen and was billed. It now waits 20 minutes. **Behind your own reverse
+  proxy** give it a read timeout of 600 seconds or more (nginx: `proxy_read_timeout 600s`) - the installation guide
+  said 60 were enough, which holds for the chat's stream only.
+- `ask_assistant` and the A2A card say "It can also search the web" only where the tenant has a Tavily key - with the
+  web search assigned but no key the assistant was handed questions it could not search for.
+- A Word file the assistant creates keeps square brackets such as "[x]", "[ ]" or "[1]" and shows a link's address
+  after its text - both were lost.
+- A mail in a mailbox whose plain text part is empty is read from its HTML text; before, it was stored without its
+  text.
+- The chat stops scrolling along with an answer as soon as you scroll up, however little - a short turn of the mouse
+  wheel was pulled back down by the next word - and stays where you read when the answer is finished. Scrolled back to
+  the end, it follows the answer again.
+- Parts of an answer from general knowledge were marked with the English "General knowledge:" in answers in other
+  languages; the mark is now in the answer's language, its wording may vary a little.
+- A file or an answer of the connected software holding the character U+0000 (a log cut off while it was written)
+  made storing fail: the answer was shown as not stored and the file was lost, and a change you confirmed ran but its
+  card showed no result. The character is now replaced.
+- A PDF with scanned pages whose own text holds the character U+0000 (some fonts name it for a glyph) never got ready:
+  it failed with "Embedding failed - please try again", and every retry paid the model that reads scans again. The
+  character is now replaced.
+- A knowledge source no longer deletes all its documents when a scheduled run finds its folder empty - a folder renamed
+  in an S3 bucket or a drive that is not mounted answers like an empty one. The source shows that the folder answered
+  empty and keeps its documents; if the folder is meant to be empty, "Synchronize now" deletes them. A
+  mailbox is not affected.
+- An Excel file the assistant creates no longer merges rows when a cell holds a quote, such as the inch sign in
+  `3/4"`.
+- In a Word file the assistant creates, a table's cells show bold, italic and code as formatting instead of the
+  Markdown signs, and `<br>` breaks the line.
+- A topic switched off in a conversation stayed off for good once it was the only connected software the user still
+  reached - there was no chip left to switch it on again. It now answers again.
+- The transcript of a very long recording could end mid-sentence without saying so, and a model that cannot listen
+  took it for the whole recording. Such a transcript now ends with a line saying the rest was not transcribed.
+- A long document of one tenant no longer holds up every other tenant's embedding: after a restart, or a change of
+  the search language, while a scan of many pages was being read, the check of that tenant's full-text index waited
+  for the scan and took the second of the two embedding threads with it.
+- A password-protected DOCX, XLSX or PPTX is refused with "The document is password-protected", like a protected
+  old Office file - before it was "This file type is not supported".
+- The answer source "documents only" now includes the connected software: the assistant answers from the documents
+  and from what the company's software returns, and asks the software before it says it found nothing. Before, a
+  tenant with an embedding model often got "nothing found in the documents" for data only its software holds.
+- A model on Amazon Bedrock without Bedrock's prompt caching (Qwen, Llama, Mistral, ...) refused every question in
+  the chat, and the message blamed the key: the request asked Bedrock to cache the prompt, which these models do not
+  know. With the new switch off they answer.
+- A knowledge source no longer stops at one file: an Office file with a part packed in an unusual way failed every
+  run at that file, so the files after it were never read. Such a file is now refused like any unreadable document,
+  and the run goes on.
+- A mail whose text or attachment name carries a character the database does not store (U+0000) is read without it.
+- Where an A2A agent answers the company's chat: a conversation no longer fails for good after the agent asked back and
+  then no longer knew its task (agents that do not stream); a scheduled task's prompt the agent answers without a
+  text fails the run instead of passing on an empty answer; MCP clients are no longer offered the templates, which the agent
+  does not take.
+- A scheduled task's run that failed, was cancelled or stayed unclear no longer tells MCP and A2A clients "nothing to
+  report".
+- A2A: a `CancelTask` sent right after a scheduled task was started now always cancels its run. Now and then - about
+  one start in 25 - the task was answered as cancelled while the run went on to its end, mail included.
+
+### Security
+
+- A second image library is no longer part of the application - images are read by Java's own readers alone. A BMP
+  or TIFF of a few bytes could make that library ask for 2 GB of memory and so end the application - through any
+  image upload in the chat.
+- Two more files of a few bytes that could ask for gigabytes of memory are refused: a BMP that holds another image
+  instead of pixels, and a PDF whose image unpacks to far more than its size says - any user could upload one in the
+  chat. A file a connected software's tool returns as the same link many times over is fetched once.
+- Three kinds of files that cost far more than their size are refused before they are read: an old Office file or
+  Outlook message whose parts all point at the same data, a mail made of more than 100,000 empty parts, and a
+  `list_documents` filter of more than 200 characters.
+- Small Office files and PDFs that unpack into far more than their size are refused before they are read; one of a few
+  kilobytes could end the application for every tenant. New limits no real document should reach: a PDF page may show
+  500,000 characters, and a part of a PDF needed for its text may unpack to 50 MB.
+- A mail with thousands of attachments no longer holds up the knowledge sources and tasks of every tenant: of a
+  mailbox's mail the first 1,000 attachments are read, `mail.txt` says how many more there are.
+- An answer can no longer lay its text over the page, for example over what a changing tool call is about to do.
+- The key of a connected A2A agent holding an invisible or special sign (copied along from a web page, say) was
+  written to the log, the page "Application log" and the daily report. Such a key is refused now; one already stored
+  has to be entered again. If the log shows "invalid header value", renew that key at the agent.
+
 ## [2.0.1] - 2026-12-08
 
 ### Added

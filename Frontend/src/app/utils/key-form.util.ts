@@ -15,6 +15,8 @@ export interface KeyChoices {
     description: boolean;
     /** Only an MCP key: the doors it opens - /mcp and /a2a. */
     doors: boolean;
+    /** Only an MCP key: which of our own tools its MCP client is offered - asking, searching, listing. */
+    tools: boolean;
     /**
      * Only an MCP key, where a software goes directly to MCP clients: the software whose changing tools its client may
      * call too (roadmap point 68).
@@ -37,6 +39,9 @@ export interface KeyFormValue {
     description: string;
     mcp: boolean;
     a2a: boolean;
+    asksAssistant: boolean;
+    searchesKnowledge: boolean;
+    listsDocuments: boolean;
 }
 
 /** What the dialog sends - a choice it does not show is left out: none on create, unchanged on a change. */
@@ -52,6 +57,9 @@ export interface KeyRequest {
     description?: string;
     mcp?: boolean;
     a2a?: boolean;
+    asksAssistant?: boolean;
+    searchesKnowledge?: boolean;
+    listsDocuments?: boolean;
 }
 
 /**
@@ -72,6 +80,13 @@ export function keyRequest(value: KeyFormValue, choices: KeyChoices, changeable:
         ...(choices.keepsHistory ? {keepsHistory: value.keepsHistory} : {}),
         ...(choices.description ? {description: value.description.trim()} : {}),
         ...(choices.doors ? {mcp: value.mcp, a2a: value.a2a} : {}),
+        ...(choices.tools
+            ? {
+                  asksAssistant: value.asksAssistant,
+                  searchesKnowledge: value.searchesKnowledge,
+                  listsDocuments: value.listsDocuments,
+              }
+            : {}),
     };
 }
 

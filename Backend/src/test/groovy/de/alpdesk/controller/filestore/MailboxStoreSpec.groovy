@@ -7,7 +7,9 @@ import com.icegreen.greenmail.util.ServerSetup
 import de.alpdesk.services.ai.AiApi
 import de.alpdesk.services.ai.FakeAiModels
 import de.alpdesk.services.common.ServiceException
+import de.alpdesk.services.document.DocumentTextExtractor
 import de.alpdesk.services.document.SourceApi
+import de.alpdesk.services.document.SourceSync
 import de.alpdesk.services.filestore.FileStoreService
 import de.alpdesk.services.task.FakeStoreClient
 import de.alpdesk.services.task.TaskApi
@@ -62,7 +64,13 @@ class MailboxStoreSpec extends Specification {
     FakeAiModels models
 
     @Inject
+    DocumentTextExtractor extractor
+
+    @Inject
     FakeStoreClient fakeStore
+
+    @Inject
+    SourceSync sync
 
     @Shared
     AiApi api
@@ -217,6 +225,55 @@ class MailboxStoreSpec extends Specification {
         "an unknown transfer encoding" | "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: x-bogus"
     }
 
+    @Timeout(30)
+    def "a mail of thousands of attachments with one name is listed at once - the first thousand, mail.txt says so"() {
+        given: "anyone can send such a mail"
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        deliver(mailbox, mailWithAttachments(20_000), daysAgo(2))
+        deliver(mailbox, invoiceMail("rechnung.txt", "date: 2026-03-14"), daysAgo(1))
+        def store = checked(admin, imapStore(mailbox))
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def messages = session.list("/")
+        def files = session.list("/" + messages[0].name())
+        def text = new String(session.readWhole("/" + messages[0].name() + "/mail.txt", files.find { it.name() == "mail.txt" }.size(), 1_000_000), "UTF-8")
+        def other = session.list("/" + messages[1].name())
+        session.close()
+
+        then:
+        files.size() == 1001
+        text.contains("Der Text")
+        text.contains("Attachments: 19000 more - not read")
+        other*.name() == ["mail.txt", "rechnung.txt"]
+    }
+
+    // Most of the time is the test's mail server sending the message: 17 seconds on a developer's machine, more than
+    // 30 on a CI runner - the limit only catches a reading that never ends.
+    @Timeout(120)
+    def "a forwarding mail of more than a hundred thousand parts is not parsed - mail.txt alone says so"() {
+        given:
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        deliver(mailbox, mailWithAttachments(100_001, "--grenze\r\nContent-Type: message/rfc822\r\n\r\nSubject: Innen\r\n\r\nx\r\n"), daysAgo(1))
+        def store = checked(admin, imapStore(mailbox))
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def message = session.list("/")[0].name()
+        def files = session.list("/" + message)
+        def text = new String(session.readWhole("/" + message + "/mail.txt", files[0].size(), 1_000_000), "UTF-8")
+        session.close()
+
+        then:
+        files*.name() == ["mail.txt"]
+        text.contains("Subject: Viele")
+        text.contains("Attachments: more than 100000 parts - not read")
+    }
+
     def "a mail whose plain text cannot be read gives its HTML text instead"() {
         given:
         def mailbox = account()
@@ -236,6 +293,71 @@ class MailboxStoreSpec extends Specification {
         text.contains("Subject: Zwei Fassungen")
         text.contains("Die Lieferung kommt am Montag.")
         !text.contains("(the text could not be read)")
+    }
+
+    def "mail.txt reads exactly so - the same since its layout is shared with the .eml and .msg documents: #variant"() {
+        given:
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        deliver(mailbox, mail, daysAgo(1))
+        def store = checked(admin, imapStore(mailbox))
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def message = session.list("/")[0].name()
+        def files = session.list("/" + message)
+        def text = new String(session.readWhole("/" + message + "/mail.txt", files.find { it.name() == "mail.txt" }.size(), 1_000_000), "UTF-8")
+        session.close()
+
+        then: "the dates are the day of delivery and of writing"
+        text.replaceAll(/(?m)^Date: .*$/, "Date: (date)") == expected
+
+        where:
+        variant               | mail                                                         | expected
+        "an invoice"          | invoiceMail("rechnung.txt", "date: 2026-03-14")              | "From: rechnung@lieferant.example.com\nTo: belege@example.com\nDate: (date)\nSubject: Ihre Rechnung\n\nAnbei die Rechnung\n"
+        "a forwarded message" | forwardedMail()                                              | "From: mitarbeiter@example.com\nTo: \nDate: (date)\nSubject: Fwd: Lieferung\n\nZur Ablage\n\n\n--- Forwarded message ---\nFrom: versand@lieferant.example.com\nTo: \nDate: (date)\nSubject: Lieferung\n\nDie Lieferung kommt am Montag.\n"
+        "an unknown charset"  | rawMail("Content-Type: text/plain; charset=x-bogus")         | "From: irgendwer@example.com\nTo: belege@example.com\nDate: (date)\nSubject: Kaputt\n\n(the text could not be read)\n"
+        "an unreadable plain" | alternativeMail("Content-Type: text/plain; charset=x-bogus") | "From: irgendwer@example.com\nTo: belege@example.com\nDate: (date)\nSubject: Zwei Fassungen\n\nDie Lieferung kommt am Montag.\n"
+        // changed on 21 December 2026 with the shared layout: entities decoded (before: "Gr&uuml;&szlig;e"), a Cc line
+        // when there is one, a name with umlauts as it is (before: "=?UTF-8?Q?J=C3=BCrgen...?=")
+        "HTML with entities"  | htmlMail("<p>Der Text</p>\n<p>Gr&uuml;&szlig;e &amp; mehr</p>") | "From: irgendwer@example.com\nTo: belege@example.com\nDate: (date)\nSubject: Hallo\n\nDer Text\nGrüße & mehr\n"
+        "a Cc and umlauts"    | copiedMail()                                                 | "From: Jürgen Müller <j.mueller@example.com>\nTo: belege@example.com\nCc: Ärger Öffentlich <buchhaltung@example.com>, team@example.com\nDate: (date)\nSubject: Grüße aus Überlingen\n\nSchöne Grüße\n"
+    }
+
+    def "an .eml of a message reads like the message's mail.txt - and names its attachment"() {
+        given: "the mail written and received at the same second"
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        def mail = copiedMail()
+        def received = Date.from(Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS))
+        mail.setSentDate(received)
+        def withAttachment = new MimeMultipart("mixed")
+        withAttachment.addBodyPart(new MimeBodyPart().tap { setText("Schöne Grüße", "UTF-8") })
+        withAttachment.addBodyPart(new MimeBodyPart().tap {
+            setText("date: 2026-03-14", "UTF-8")
+            setFileName("rechnung.txt")
+            setDisposition(ATTACHMENT)
+        })
+        mail.setContent(withAttachment)
+        mail.saveChanges()
+        deliver(mailbox, mail, received)
+        def store = checked(admin, imapStore(mailbox))
+        def eml = new ByteArrayOutputStream().tap { mail.writeTo(it) }.toByteArray()
+
+        when:
+        def session = service.open(tenant.id as Long, store.id as Long)
+        def message = session.list("/")[0].name()
+        def files = session.list("/" + message)
+        def text = new String(session.readWhole("/" + message + "/mail.txt", files.find { it.name() == "mail.txt" }.size(), 1_000_000), "UTF-8")
+        session.close()
+        def document = extractor.extract("rechnung.eml", eml)
+
+        then:
+        document.mediaType() == "message/rfc822"
+        document.text() == text + "\nAttachments: rechnung.txt - not read"
+        text.contains("Cc: Ärger Öffentlich <buchhaltung@example.com>, team@example.com")
     }
 
     def "the password goes out only over a connection the server proved itself on"() {
@@ -344,6 +466,32 @@ class MailboxStoreSpec extends Specification {
         documents.values().every { it.status == "READY" }
     }
 
+    def "a mailbox without a message left takes its documents along, also on a scheduled run"() {
+        given: "a source that read a mailbox's one message"
+        def mailbox = account()
+        def tenant = api.tenant()
+        def admin = api.tenantAdminToken(tenant.id)
+        api.call(admin, "PUT", "/tenant/admin/provider-keys/OPENAI", [apiKey: "sk-own-openai-key-1"])
+        def embedding = api.embeddingModel()
+        api.allow(tenant.id, embedding)
+        api.call(admin, "PUT", "/tenant/admin/embedding-model", [modelId: embedding.id])
+        deliver(mailbox, invoiceMail("rechnung.txt", "date: 2026-03-14"), daysAgo(2))
+        def store = checked(admin, imapStore(mailbox))
+        def sources = new SourceApi(api, null)
+        def source = sources.source([token: admin, store: store], [folder: ""])
+        sources.run(admin, source.id)
+
+        when: "the message is gone - deleted, or older than the store's days - and the schedule comes"
+        inbox(mailbox).deleteAllMessages()
+        sync.run(tenant.id as Long, source.id as Long, SourceSync.Kind.SCHEDULED)
+        def scheduled = sources.await(admin, source.id)
+
+        then: "unlike a folder that answers empty, that is no reason to keep them"
+        scheduled.lastError == null
+        scheduled.lastDeleted == 2
+        sources.documents(admin, source.id).isEmpty()
+    }
+
     /** A user of its own for every feature: belege-<n>@example.com, password "secret". */
     private Map account() {
         String name = "belege-" + UUID.randomUUID().toString().substring(0, 8)
@@ -405,6 +553,19 @@ class MailboxStoreSpec extends Specification {
         message
     }
 
+    /** A mail with copies, umlauts in the names (RFC 2047 in the headers), the subject and the text. */
+    private static MimeMessage copiedMail() {
+        def message = new MimeMessage(Session.getInstance(new Properties()))
+        message.setFrom(new InternetAddress("j.mueller@example.com", "Jürgen Müller", "UTF-8"))
+        message.setRecipient(Message.RecipientType.TO, new InternetAddress("belege@example.com"))
+        message.setRecipients(Message.RecipientType.CC, [new InternetAddress("buchhaltung@example.com", "Ärger Öffentlich", "UTF-8"),
+                                                         new InternetAddress("team@example.com")] as InternetAddress[])
+        message.setSubject("Grüße aus Überlingen", "UTF-8")
+        message.setText("Schöne Grüße", "UTF-8")
+        message.saveChanges()
+        message
+    }
+
     private static MimeMessage htmlMail(String html) {
         def message = new MimeMessage(Session.getInstance(new Properties()))
         message.setFrom(new InternetAddress("irgendwer@example.com"))
@@ -422,6 +583,14 @@ class MailboxStoreSpec extends Specification {
                       "--grenze", "Content-Type: text/plain; charset=UTF-8",
                       "Content-Disposition: attachment; filename=\"beleg.txt\"", "", "date: 2026-03-20", "--grenze--",
                       ""].join("\r\n")
+        new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes("UTF-8")))
+    }
+
+    private static MimeMessage mailWithAttachments(int count, String first = "") {
+        String part = "--grenze\r\nContent-Disposition: attachment; filename=\"a.txt\"\r\n\r\nx\r\n"
+        String raw = "From: irgendwer@example.com\r\nSubject: Viele\r\nMIME-Version: 1.0\r\n" +
+                "Content-Type: multipart/mixed; boundary=\"grenze\"\r\n\r\n--grenze\r\n\r\nDer Text\r\n" +
+                first + part * count + "--grenze--\r\n"
         new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(raw.getBytes("UTF-8")))
     }
 

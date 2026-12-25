@@ -2,11 +2,11 @@ import {TenantModel} from "../models/ai.model";
 import {Conversation} from "../models/chat.model";
 import {
     answerSource,
-    atLatest,
     clampListWidth,
     conversationToReopen,
     filesExpanded,
     filterConversations,
+    followsAfterScroll,
     groupConversations,
     hasQuestion,
     LIST_WIDTH,
@@ -16,12 +16,29 @@ import {
     usableChatModels,
 } from "./chat.util";
 
-describe("atLatest", () => {
-    it("is at the newest message at the end, or a little short of it - not once scrolled up", () => {
-        expect(atLatest(900, 1500, 600)).toBe(true);
-        expect(atLatest(850, 1500, 600)).toBe(true);
-        expect(atLatest(500, 1500, 600)).toBe(false);
-        expect(atLatest(0, 400, 600)).toBe(true);
+describe("followsAfterScroll", () => {
+    const at = (scrollTop: number, scrollHeight = 1500) => ({scrollTop, scrollHeight, clientHeight: 600});
+
+    it("stops as soon as the reader scrolls up, however little", () => {
+        expect(followsAfterScroll(true, 900, at(890))).toBe(false);
+        expect(followsAfterScroll(true, 900, at(300))).toBe(false);
+    });
+
+    it("stays stopped while the reader is above the end", () => {
+        expect(followsAfterScroll(false, 300, at(200))).toBe(false);
+        expect(followsAfterScroll(false, 300, at(500))).toBe(false);
+        expect(followsAfterScroll(false, 890, at(890))).toBe(false);
+    });
+
+    it("resumes once the reader scrolls down to the end, or a little short of it", () => {
+        expect(followsAfterScroll(false, 500, at(900))).toBe(true);
+        expect(followsAfterScroll(false, 500, at(850))).toBe(true);
+    });
+
+    it("goes on when the list moves by itself: to a new end, or up because it got shorter", () => {
+        expect(followsAfterScroll(true, 900, at(1000, 1900))).toBe(true);
+        expect(followsAfterScroll(true, 900, at(700, 1300))).toBe(true);
+        expect(followsAfterScroll(true, 900, at(699, 1300))).toBe(true);
     });
 });
 

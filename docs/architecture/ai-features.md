@@ -189,10 +189,18 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   key is kept for the next call (an SDK client holds threads); both HTTP clients are built at the first Bedrock call.
 - **Claude's rules apply** (`AiModels`): thinking as `reasoning_config` with the budget (`enableReasoning`), no
   temperature while it thinks; the agent loop's rounds cached up to the question (`AFTER_LAST_USER_MESSAGE`: tools,
-  instructions, history and question); the tools listed in the last round - Claude on Bedrock refuses tool calls in
+  instructions, history and question) where the catalog says the model caches (`caches_prompt`, below); the tools listed in the last round - Claude on Bedrock refuses tool calls in
   the history without them. langchain4j's Bedrock client sends no tool choice NONE, so the model could still call one
   there; the agent loop does not run it. The cache tokens come as `BedrockTokenUsage` (input without them, as
   Anthropic's).
+- **Other models than Claude** (decided 11 December 2026): Bedrock's explicit prompt caching exists for Claude, Amazon
+  Nova and OpenAI's models only (AWS's list of that day). A model without it - Qwen, Llama, Mistral, ... - refuses a
+  request with a cache point with HTTP 403 ("unsupported model or your request did not allow prompt caching"), which
+  reads like a refused key. The catalog's switch "Caches the prompt" (`ai_model.caches_prompt`, `cachesPrompt`, on by
+  default and for every model from before) decides whether the cache point is sent; the admin switches it off for such
+  a model. Not derived from the model's name: the list changes with AWS, and an inference profile's or an imported
+  model's name says nothing. Tried by hand with Qwen3 32B in Frankfurt: answers, streams and takes tools without the
+  cache point; the agent loop with such a model has no measurement yet.
 - **Failures** as for every provider (`BedrockExceptionMapper`: 403 a refused key, 404 an unknown model, 429 a limit);
   the log line carries the HTTP status and Bedrock's error code (`AccessDeniedException`: the model not enabled for
   the account, `UnrecognizedClientException`: an unknown key) - never AWS's message.
@@ -237,7 +245,95 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   `document.partTooLarge` for a part of more than 200 MB (`MAX_PART_BYTES`; DOCX and PPTX are read as a stream and
   were never affected) or for all parts together of more than 500 MB (`MAX_PARTS_BYTES` - many parts just below the
   limit of one would keep a thread unpacking for minutes), 400 `document.tooManyParts` for more than 10,000 parts
-  (`MAX_PARTS`; a presentation of hundreds of slides has a few thousand) - security review 12 November 2026.
+  (`MAX_PARTS`; a presentation of hundreds of slides has a few thousand) - security review 12 November 2026. A
+  part packed otherwise than stored or deflated is 400 `document.unreadable` before it is opened (security review
+  21 December 2026): the archive library knows zstd, needs a library we do not ship for it and fails with a
+  `NoClassDefFoundError` - an error nothing caught, which ended a knowledge source's run at that file every time. For
+  the same reason `DocumentTextExtractor` turns a parser's `LinkageError` or `StackOverflowError` into
+  `document.unreadable`: what a file's content causes in a parser is the file's fault, never the run's.
+  Already **telling an Office file's type** opens it, and POI holds the parts describing it in memory whole - the
+  list of content types, the relationships, the core properties: 150 KB made for it took a gigabyte. So before the
+  detection these are counted: 400 `document.partTooLarge` above 20 MB together (`MAX_DESCRIPTION_BYTES`), 400
+  `document.tooManyParts` above 500,000 tags; the core properties are found by their content type like POI finds them,
+  the file chooses the name. Whatever opens as an archive is counted: POI skips bytes in front of one.
+  A **PDF**'s pages are read once and only counted before it is parsed (`services.document.PdfContent`), and Tika
+  parses a document that counts too (a form's data, the metadata): 400 `document.partTooLarge` for a stream that unpacks
+  to more than 50 MB for the text - an image or an attached file never is unpacked, so none is refused for its size -,
+  `document.pageTooMuchText` for a page showing more than 500,000 characters, also through a form drawn over and over,
+  `document.tooMuchText` above the text's limit: PDFBox keeps an object for each, and a PDF of 1 KB took a gigabyte
+  (security review 23 December 2026). Left open on purpose: a PDF built for it out of millions of empty objects or by
+  repeating a large stream still costs much memory or time - closing each such way made the check larger than its use.
+- **The old binary Office formats** (DOC, XLS, PPT - 21 December 2026) are OLE2 containers, no ZIP archives: their
+  text is bounded by the 50 MB of the file and the text's limit, and what POI reads into memory record by record by
+  its own per-record limits (at most 200 MB for one allocation, most far lower; POI's global `IOUtils` override is
+  left unset on purpose - it would replace the lower limits too). What is not bounded: the zlib streams inside -
+  drawings (EMF, WMF, PICT) in all three, a presentation's embedded objects - which POI unpacks into a byte array
+  whole while Tika reads the text, also with embedded objects not parsed (a PPT of 22 KB gave 10 MB, measured). So
+  before such a file is parsed every zlib stream in it is unpacked once and only counted
+  (`services.document.OleCompressedData`, found by its two-byte header, read through the container): 400
+  `document.partTooLarge` above 500 MB together (`MAX_PARTS_BYTES`, a crafted PPT of 600 KB refused in about a
+  second), 400 `document.tooManyParts` for more than 100,000 starts of such a stream (`MAX_STARTS`; each costs an
+  inflater call - 50 MB of nothing but zlib headers kept a thread busy for 2.5 minutes before; 50 MB of random data
+  have about 25,000). A start is a header of any window the inflater takes, not the usual 32 KB one alone, and an
+  Excel file's workbook stream is counted without its record headers - Excel cuts a drawing into records of 8 KB,
+  which POI joins before it unpacks (code review 23 December 2026: a PPT with a 16 KB window in the header and an XLS
+  with a drawing passed the guard and took the memory). Before that the sizes its directory's streams declare are added up
+  (`OleCompressedData.requireOwnStreams`, also for a `.msg`): more than twice the file's length is 400
+  `document.unreadable` - nothing keeps thousands of entries from naming the same sectors, POI looks for loops in one
+  stream only, and such a file of 50 MB was hours of reading for the guard or gigabytes kept by POI's reader of an
+  Outlook message (security review 21 December 2026). A file's macros are neither run nor read (Tika's `extractMacros` is off,
+  and embedded parts are not parsed).
+- **Mails** (`.eml` - `message/rfc822`, Outlook's `.msg` - `application/vnd.ms-outlook`; decided 21 December 2026,
+  allowed like any other type, no switch per tenant) are read by `services.document.MailDocument`, not by Tika's mail
+  parsers (they give every text part and parse each attachment as a document of its own): an `.eml` with jakarta.mail
+  over the file's bytes as they are (`SharedByteArrayInputStream` - an attachment is neither copied nor decoded to be
+  named), an `.msg` with POI's HSMF (`MAPIMessage`; POI holds the container and every attachment's bytes - not
+  decoded, a `.msg` is not compressed - so a mail of 50 MB takes about three times that while it is read). **One
+  layout wherever a mail comes from** - an `.eml`, an `.msg` and a mailbox store's `mail.txt` (file-stores.md
+  "Mailbox") - in `de.alpdesk.mail.MailText`, the MIME walk shared with the mailbox in `de.alpdesk.mail.MimeMail`:
+  the header block (`From`, `To`, `Cc` when there is one, `Date` - received, or sent for a mail no server received;
+  no line for a mail without a date, never a made-up one -, `Subject`; addresses as "Jürgen Müller
+  <j.mueller@example.com>", names not encoded; an Exchange sender or recipient of an `.msg` that has only its X.500
+  name is the name alone), a blank line, the text - the
+  first text part that is not blank, the HTML's text when there is no plain one (tags, script and style left out, a line where a
+  paragraph, block, item, row or heading ends, entities decoded; every step linear in the length; parts inside parts
+  are followed `MimeMail.MAX_NESTING` (20) levels deep and left out below, with the note "(the text could not be
+  read)" if no text was found above - thousands of nested multiparts cost the mail library minutes and then the
+  stack, and anyone can send or upload a mail; an `.eml` with more than 100,000 lines that may be a boundary - they
+  start with "--" - is 400 `document.tooManyParts` before it is parsed, `MailDocument.MAX_BOUNDARY_LINES`: the mail
+  library reads every part of a multipart at once and keeps about 300 bytes for each, however empty; the character
+  U+0000, which a quoted-printable text may carry and no database text takes, becomes U+FFFD as in every document
+  Tika reads, and a control character in an attachment's name "_" - security review 21 December 2026) -, and, for a
+  document, one line naming the **attachments, which are not read**: "Attachments: a.pdf, b.xlsx - not read" (no line
+  when there are none). A mail forwarded as an attachment is such an attachment - named (its file name, or its subject
+  as `<subject>.eml` / `.msg`), its text not part of the document; a part embedded in an HTML text (a signature's logo:
+  a part of `multipart/related` after its first, in an `.msg` an attachment the HTML shows by its `cid:`) and an S/MIME
+  signature are not named. **Nothing is fetched**: the text is extracted, nothing is rendered - an HTML text's images,
+  style sheets and tracking pixels stay where they point (no HTTP client is involved; a spec counts the requests of a
+  server the mail points to: none). **A header that is not well-formed does not cost the mail** (code review 21
+  December 2026): the mail library parses addresses and an attachment's `Content-Disposition` strictly, and mail
+  programs write `Cc: a@example.com; b@example.com` or `filename=Angebot 2026.pdf` without quotes - such a `From`,
+  `To` or `Cc` is given as it was written, such a file name read from the header by hand (`MimeMail.asWritten`,
+  `fileNameAsWritten`), for a mailbox's message alike. The lines that may be a boundary are counted as the library
+  reads lines, a carriage return alone ending one too. An `.msg` whose text is kept as RTF alone (some archive
+  exports) is not read: "(the text could not be read)" stands where it would be - reading RTF is not built until
+  such files turn up. What can go wrong: a wrongly declared character set gives wrong umlauts
+  (accepted; an `.msg` not saved as Unicode is read in the code page its properties name, POI's
+  `guess7BitEncoding`); an `.msg` that is an appointment or a contact gives whatever text it has; an S/MIME-encrypted mail (an
+  `.eml` of `application/pkcs7-mime`, an `.msg` of the class `IPM.Note.SMIME` without a text) has no text - 400
+  `document.noText` as an empty file -, a signed mail with a readable text is read; a mail of 40 MB that is nearly all
+  attachment is read (the 50 MB of a document hold for the file). A text part whose character set or transfer encoding
+  nobody knows gives "(the text could not be read)" where the text would be, as in `mail.txt`. An `.msg` is an OLE2
+  container named by its content alone (`OLE2_TYPES`: an `.msg` named `.doc` is still a mail) but not under
+  `OleCompressedData`'s guard: nothing in a mail is inflated while it is read, and the guard would unpack the zlib
+  streams of attachments never read (a PDF's) - a mail with a large PDF attached would be refused for them.
+- **Password-protected Office files** answer 400 `document.passwordProtected` - the old formats through their parser,
+  DOCX, XLSX and PPTX already at the detection: an encrypted OOXML file is an OLE2 container Tika names
+  `application/x-tika-ooxml-protected`, which was a 415 "type not supported" until 21 December 2026. Every encrypted file is
+  refused, also one with Office's default password (an Excel workbook with a protected structure): POI opens a DOC,
+  XLS or PPT encrypted so unasked, and the guard cannot count the drawings of what is encrypted (such an XLS of 620 KB
+  took the memory - code review 23 December 2026). `OleCompressedData` refuses them by their own marks - Word's flag
+  in its header, Excel's record FILEPASS, PowerPoint's token in "Current User".
 - `services.document.DocumentIndexer` embeds in the background (executor `indexing`, 2 threads): splits the text into
   chunks (recursive, 1000 characters, 100 overlap), embeds them in batches of 64 and stores them in the table
   `embedding` (langchain4j `PgVectorEmbeddingStore`, created with the model's dimension, metadata `document_id` and
@@ -294,20 +390,28 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
 
 - **Allowed file types** (decided 6 October 2026), recognised by Tika from the content - not the file name, which
   only tells CSV and Markdown apart from plain text, and settles a text the content mistakes for another kind of text:
-  a CSV opening with "Article" looks like a Usenet message (message/news), a text opening with "From:" like a mail -
-  a text type not on the list gives way to the allowed text type the name says (`DocumentTextExtractor.textByName`,
-  11 October 2026), and the document is parsed as that type; content that is not text keeps its type, whatever the
+  a CSV opening with "Article" looks like a Usenet message (message/news) - a text type not on the list gives way to
+  the allowed text type the name says (`DocumentTextExtractor.textByName`, 11 October 2026), and the document is
+  parsed as that type. A text opening with "From:" or "Received:" looks like a mail (message/rfc822): since mails are
+  allowed (21 December 2026) the name decides - `.eml` (or a name that says no text type) a mail, a `.txt` or `.csv`
+  the text its name says, headers included (an `.eml` named `.txt` is read as text); Tika knows a mail by some first
+  headers only, so plain text named `.eml` is a mail too (one opening with `Authentication-Results:` or `Reply-To:`);
+  content that is not text keeps its type, whatever the
   name. A type not on the list is never parsed (415) - nor is what an allowed file carries inside (an attachment of a
   PDF, an object embedded in a DOCX): only the file itself is read (`DocumentTextExtractor.outerFileOnly`):
 
   | Allowed | Refused, and why |
   |---------|------------------|
-  | PDF, DOCX, ODT, RTF, TXT (also `.log`, which Tika names `text/x-log` - read since 27 October 2026), Markdown, HTML, PPTX, XLSX, ODS, CSV; with the image model also PNG, JPEG, GIF, BMP and scanned PDFs | archives as a single document (a ZIP is imported through its own endpoint, see below), audio/video/executables, WebP/HEIC (Java reads them only with a plugin), the old binary Office formats DOC/XLS/PPT (weaker text - added when tenants need them) |
+  | PDF, DOCX, ODT, RTF, TXT (also `.log`, which Tika names `text/x-log` - read since 27 October 2026), Markdown, HTML, PPTX, XLSX, ODS, CSV, the old binary Office formats DOC, XLS, PPT (since 21 December 2026 - refused before for their weaker text, until a tenant's archive held them: an internal wiki to be replaced by a knowledge area), the mails EML and MSG (since 21 December 2026, attachments named, not read); with the image model also PNG, JPEG, GIF, BMP, TIFF (since 21 December 2026, read page by page) and scanned PDFs | archives as a single document (a ZIP is imported through its own endpoint, see below), audio/video/executables, WebP/HEIC (Java reads them only with a plugin), an OLE2 container Tika cannot tell as Word, Excel or PowerPoint (`application/x-tika-msoffice` - also when named `.doc`: the old formats are named by their content alone, `DocumentTextExtractor.OLE2_TYPES`) |
 
   **The one place the types are named** is `DocumentTextExtractor.TYPES`: Tika's name, the name in the refusal
   ("allowed: PDF, DOCX, ..." is built from it) and the file name extensions a knowledge source reads - it leaves other
   files out before reading them (`readableByName`; the images' extensions in `DocumentImages.EXTENSIONS`, only with the
-  image model). Upload and ZIP import decide by content alone, as before.
+  image model). Upload and ZIP import decide by content alone, as before. The chat's files, files a connected
+  software returns and a task's `read_documents` read the same list (`ALLOWED`), so DOC, XLS, PPT, EML and MSG are
+  read there too - with the same protections; a mail there reads as its document does (its attachments named, not
+  read: a chat's user uploads an attachment as a file of its own). A renamed file is read as what its content is (an RTF named `.doc` as RTF, an HTML
+  table named `.xls` as HTML).
 
 ## Importing a ZIP archive
 
@@ -354,10 +458,40 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
 
 - The admin marks **one chat model** in the catalog as the one that reads them (`ai_model.reads_scans`, dialog "Liest
   Bilder und Scans für das Firmenwissen", like the transcriber: at most one; every chat model sees images); a tenant
-  uses it only when it is assigned to it and it has a key (`TenantModelService.findScanReader`).
+  uses it only when it is assigned to it and it has a key (`TenantModelService.findScanReader`). A model on Amazon
+  Bedrock reads them as well (checked 21 December 2026, `ModelServerSpec`, against a server answering like Bedrock):
+  langchain4j's Converse client sends the page as an image block (`format: jpeg`, the bytes base64) after the label's
+  text, and the answer comes back as the page's text - nothing of our own needed for it.
 - What it reads: an image (PNG, JPEG, GIF, BMP) as a whole, and every page of a PDF with fewer than 200 characters of
   text (`ScanReader.MIN_PAGE_TEXT` - a slide's title alone says nothing), at most 200 pages per document. The other
   pages keep their text. One model call per image or page, recorded as usage (no user).
+- **TIFF** (`.tif`, `.tiff`, `image/tiff`; decided 21 December 2026 - a tenant's document archive files its scans and
+  faxes so) is an image like the others - allowed only with the image model, refused (409) without it - and read
+  **page by page** like a scanned PDF: Java's ImageIO reads TIFF (baseline, LZW, PackBits, Deflate, CCITT G3/G4, JPEG
+  - no new dependency; **Java's own readers are the only ones in the jar**: jai-imageio, which Tika's image module
+  brings, is excluded in `build.gradle` - it registers readers of its own for TIFF and BMP, which of two the registry
+  gives first changes from start to start, and those allocate what a file declares its compressed data to be, 2 GB
+  for a BMP of 60 bytes - security review 21 December 2026; Java's own BMP reader does the same for a BMP holding a
+  JPEG or PNG instead of pixels, compression 4 and 5, which is refused as unreadable - security review 23 December
+  2026), `DocumentImages.pages` decodes one page at a time, and the reading is joined as "--- Page n
+  ---" per page, at most 200 pages (`MAX_READ_PAGES`); the pages after them are named in one closing line, "--- Pages
+  201 to 350 not read: a document is read up to page 200 ---". A TIFF of **one page reads like any image**, without a
+  page marker - the marker would tell nothing. A page that cannot be decoded (a compression Java does not read - JBIG,
+  JPEG 2000 -, a broken page, one too large) is named "(This page could not be read.)" under its marker and the
+  others are read - like a PDF page PDFBox cannot draw; a TIFF without one readable page fails like an unreadable
+  image, before any page is paid. Another image type has one page, whatever it holds (an animated GIF's frames are no
+  pages). Example of a TIFF of three pages whose second cannot be read:
+
+  ```
+  --- Page 1 ---
+  Lieferschein 4711 ...
+
+  --- Page 2 ---
+  (This page could not be read.)
+
+  --- Page 3 ---
+  ...
+  ```
 - Its instructions: transcribe all text exactly (headings, lists, tables as Markdown), then describe every drawing,
   sketch, diagram and photo in detail - positions, directions, movements, labels - in the language of the image.
 - When: the upload stores Tika's text and keeps the **original file** (file storage, `<tenant>/documents/<id>`); the
@@ -372,10 +506,17 @@ drawing are often the most valuable part of a company's knowledge - Tika finds n
   whose files were stored in the other order would wait for good; failed, a push of the file heals it.
 - **Images are never held at their full size**: an image is decoded at about the size a model gets (every n-th pixel,
   `DocumentImages.MAX_EDGE`), one that declares more than 200 megapixels is refused before it is decoded (a few
-  kilobytes of PNG may declare gigabytes), and a PDF page is rendered at 120 dpi or less, at most `MAX_EDGE` pixels
+  kilobytes of PNG may declare gigabytes) - for a TIFF page by page -, and a PDF page is rendered at 120 dpi or less, at most `MAX_EDGE` pixels
   long, whatever size it declares. PDFBox decodes an image inside a PDF at its full declared size, so a PDF holding one
-  (or its mask) of more than 40 megapixels is refused before it is decoded (an A4 page scanned at 600 dpi has 35). The
-  same for the chat's files. In a document such a page - or one PDFBox cannot draw at all (a broken colour space or
+  (or its mask) of more than 40 megapixels is refused before it is decoded (an A4 page scanned at 600 dpi has 35), and
+  so is one whose data unpacks to more than its declared size needs (8 bytes a pixel, 1 MB for a small one - counted
+  by `PdfContent.requireModestSize`; PDFBox unpacks all of it, whatever the image declares). Not counted: an image
+  written into a page's content (an inline image). The
+  same for the chat's files. Java's TIFF reader decodes a strip (or tile) of a page whole before it takes every n-th
+  pixel, and a scanner often stores a page as one strip: a TIFF page whose strip would decode to more than 128 MB
+  (`DocumentImages.MAX_TIFF_STRIP_BYTES` - an A4 page at 600 dpi in colour in one strip is about 105 MB) is refused
+  before it is decoded (a strip counts with the page's rows at most - it may declare more, `RowsPerStrip` 65535), and a TIFF's pages are counted along its chain of page directories up to 10,000
+  (`MAX_COUNTED_PAGES`) - Java's own count follows a chain that leads in a circle for ever. In a document such a page - or one PDFBox cannot draw at all (a broken colour space or
   image, a runtime exception in PDFBox) - is not read and keeps its own text (a warning in the log): the other pages
   are read and the document becomes ready - failing it would pay the pages read before it again on every retry, and
   fail again.
@@ -494,7 +635,7 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
   | Setting | Values (default) | Reaches the model as |
   |---|---|---|
   | instructions | text up to 4000 characters ("") | the system prompt of **every** question |
-  | answer source | `DOCUMENTS_ONLY` (default) / `DOCUMENTS_FIRST` | a rule of the system prompt: only from the documents, or the documents first and general knowledge marked as such |
+  | answer source | `DOCUMENTS_ONLY` (default) / `DOCUMENTS_FIRST` | a rule of the system prompt: only from the documents and the connected software, or both first and general knowledge marked as such |
   | creativity | `LOW` / `MEDIUM` (default) / `HIGH` | `temperature` 0.2 / 0.7 / 1.0 - within every provider's range |
   | reasoning | `OFF` / `LOW` (default) / `MEDIUM` / `HIGH` | each provider's own parameter, see below |
   | search results | 3-20 (5) | the passages one `similarity_search` returns (`KnowledgeSearch`, the candidates per side at least 20) |
@@ -521,7 +662,7 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
 - **The system prompt** (`ChatService.instructions`): our rules first - the tools offered, where each statement comes
   from (the document's file name in brackets right after it - a list of sources at the end does not tell which
   statement rests on which document), the answer source (with `DOCUMENTS_FIRST` every part from general knowledge is a
-  paragraph or list item of its own beginning with "General knowledge:" in the answer's language, and the documents win
+  paragraph or list item of its own beginning with a short label in the answer's language, and the documents win
   where general practice differs - tuned on a test knowledge base, October 2026), what a search did not find
   (said as not found in the documents searched, never as not existing - a model may claim there is no documentation
   for something the documents do cover) and what is not in the passages (names, values, codes and settings never
@@ -529,9 +670,28 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
   similar product's values as "a safe bet"; a rule to mark it, not a ban, since the conclusion helps) - then
   "=== The company's instructions ===" (always) and "=== The instructions of the template ... ===", each with the note
   that they shape tone, form and content while the rules above still apply. A company cannot write the rules away.
-  The rules and their examples ("(Source: Manual.pdf)", "General knowledge:") are English, and the language rule says
+  The rules and their example ("(Source: Manual.pdf)") are English, and the language rule says
   it holds whatever language the documents, the files or the instructions have: German examples made GPT-5 answer an
-  English question in German (integration test of the release 1.2.0, October 2026).
+  English question in German (integration test of the release 1.2.0, October 2026). The label for general
+  knowledge is described, not quoted: with "General knowledge:" in the rule claude-sonnet-5-5 copied the English words
+  into German answers, also when told to translate them (December 2026) - its wording may therefore vary.
+- **The connected software is an answer source like the documents** (decided 21 December 2026): what a connected
+  software's tools return is the company's own data, not general knowledge - no setting or switch for it, as with the
+  web search ("Web search", "Not an answer source but a switch next to it"). With software tools offered for the
+  question, "documents only" becomes "only from what the documents and the company's software (its tools' results)
+  say" (`DOCUMENTS_AND_SOFTWARE_ONLY_RULES`; with web search "the documents, the company's software ... and the web
+  pages found", `DOCUMENTS_SOFTWARE_AND_WEB_ONLY_RULES`); "documents first" gets a sentence that the software is asked
+  before general knowledge is added and its data never marked as general knowledge (`SOFTWARE_FIRST_RULES`); and what
+  a search did not find becomes `NOT_FOUND_WITH_SOFTWARE_RULES`: when the passages do not answer, or the question asks
+  for the software's records, the model calls those of the software's tools that can answer it first - none where no
+  tool fits the question, so a question about holidays does not go to a tool for invoices - and says it found nothing
+  only about the documents and the software asked. `similarity_search` still comes first. Before, a model that took the rules
+  literally searched the documents, found nothing and never called the software - a tenant whose knowledge came only
+  through its software lost it as soon as an embedding model was chosen, even with no document embedded. A tenant
+  without connected software reads these rules word for word as before. Without `similarity_search` (no embedding
+  model: "no documents of its own to search") there is still no answer source rule - the general chat over topic
+  tenants answers from its topics and, where they say nothing, from general knowledge, and the default "documents only"
+  must not turn that into "software only" unasked.
 - **What a model is sent** - only what the catalog says it takes (`ai_model.takes_temperature`, default on: reasoning
   models such as GPT-5 refuse a temperature, and so do Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 - HTTP 400
   "`temperature` is deprecated for this model", seen 17 October 2026, Sonnet 5.5 on 19 October: switch it off in the
@@ -565,7 +725,8 @@ and keeps templates for kinds of questions ("Angebotsprüfung", "Nachschlagen").
   the same, read as it comes: the chat's server-sent events (`thinking`, `delta`, `sources`, `tool`, then `done` with
   the answer as `/api/v1/chat` returns it, or `error`; between them a comment `: keep-alive` every 20 s - `ChatEvents`,
   added 18 October 2026: a quiet stream while code ran for minutes was closed by the server's idle timeout of 5
-  minutes, the answer going on unseen), with a key that keeps no history stored nowhere
+  minutes, the answer going on unseen - the timeout is 20 minutes since 23 December 2026, for the answers in one piece,
+  which have no keep-alive; the comment stays for the proxies in front), with a key that keeps no history stored nowhere
   (`ChatService.streamOnce`), with one that keeps it stored in its conversation (`stream`, as a user's); what is
   refused before the answer starts is a plain JSON error, so the client accepts both (decided 13 October 2026) -, and
   its conversations are listed, read and deleted under `/api/v1/chat/conversations`. They belong to **the API key that started them**
@@ -697,8 +858,9 @@ kept nowhere (`services.chat.SentFiles`).
   lines (500) and `tool-text` characters (40,000); a line is cut after 1000 (search) or 2000 (read) characters; the
   result says how to go on - a search ends at the first match that does not fit, so from_line leads back to it. The instructions tell it to explore until it can answer, to check against the documents
   and to name file and line numbers.
-- **Up to `app.chat.sent-files.rounds` rounds** (12) when a file is explored, else 6 - every round is a provider call
-  in the usage. Whoever wants one round sends less: what fits into `inline-text` goes in one call.
+- **Up to `app.chat.sent-files.rounds` rounds** (12) when a file is explored - the more of it and the chat's own
+  `app.chat.rounds` (12 as well since 23 December 2026) counts, so it matters only where it is set higher. Every round is a provider call in the
+  usage. Whoever wants one round sends less: what fits into `inline-text` goes in one call.
 - A model that cannot call tools gets the rest cut at the budget, with a note to say so.
 - All limits are `app.chat.sent-files.*` properties (`APP_CHAT_SENT_FILES_*`).
 
@@ -715,6 +877,11 @@ conversation; the client software has the same as the users.
     2048 pixels on the longest edge (larger only costs tokens);
   - a **scanned PDF** - less than 50 characters of text per page - as one such image per page (PDFBox renders them,
     120 dpi, at most 20 pages);
+  - a **TIFF** as one such image per page, at most 20 pages like a scanned PDF (400 `chatFile.scanTooManyPages`
+    above); a page that cannot be decoded refuses the file (400) - the model reads the pages ten at a call like a scan's
+    (`first_page`; twenty images in one result are more than a request takes - code review 21 December 2026), nothing is
+    paid yet. The question's file list says "N pages", `read_file` labels them "Page n of ...". A browser shows no
+    TIFF: the chat offers it as a download, never as a preview (`chat-image.util.ts`);
   - **audio** (any `audio/*` ffmpeg reads - MP3, M4A, WAV, OGG, ...) as a small copy for the models
     (`MediaConverter`, ffmpeg): MP3 mono 16 kHz 32 kbit/s (what Gemini and OpenAI read). A copy above 20 MB (what the
     providers take inline - about 80 minutes) is refused;
@@ -725,8 +892,10 @@ conversation; the client software has the same as the users.
     audio (an M3U with CRLF line ends is `audio/x-mpegurl`; `ChatFileReader.PLAYLISTS`).
     **Audio also gets a transcript** right away (`AudioTranscriber`, decided 6 October 2026): the catalog's
     transcribing model (one chat model reading audio, chosen by the admin) writes it with the tenant's key; without
-    such a model or key, or when it fails, the file is kept without one. It is written before anything of the file
-    is stored: a restart during the minutes it can take leaves no content without its row, which no retention would
+    such a model or key, or when it fails, the file is kept without one. A transcript that ran into the model's
+    output limit (a long recording) is kept with a closing line saying the recording goes on (`CUT_NOTE`, decided
+    21 December 2026) - a model that cannot listen would otherwise take the first part for the whole. It is written
+    before anything of the file is stored: a restart during the minutes it can take leaves no content without its row, which no retention would
     delete.
   - **video** (`video/*` - MP4, MOV, WEBM, ...) as it is, no copy: the model examines it with code in the tenant's
     sandbox, so a tenant without one gets it refused (409); up to `app.chat.video-max-size` (500 MB) - one above the
@@ -764,11 +933,14 @@ conversation; the client software has the same as the users.
   read only the text they need (one file's, resp. which files have one) - never all texts of the conversation.
 - **The model creates files** with the tool `create_file` (`CreateFileTool`, langchain4j tool specification: file
   name, format, content). Formats (`OutputFormat`): TXT, MD, CSV (with a byte order mark for Excel), HTML, JSON as
-  written; **DOCX** and **PDF** from Markdown (`FileRenderer`: flexmark's tree written with POI, resp. HTML rendered by
+  written; **DOCX** and **PDF** from Markdown (`FileRenderer`: flexmark's tree written with POI - a table's cells
+  formatted like the text around them, a `<br>` a line break; square brackets that are no link (`[x]`, `[1]`)
+  stay as written, a link is its text with the address after it -, resp. HTML rendered by
   openhtmltopdf on PDFBox 3 - Helvetica, so characters beyond Latin-1 such as emoji become "#"; nothing is loaded from
   outside the text: an image or style sheet the Markdown references - by a prompt injection an internal address or a
   file on the server - is left out, and openhtmltopdf's own log, which would name it, is off); **XLSX** from CSV
-  (`;`, `,` or tab, quoted fields, numbers as numbers - not with a leading zero, a postcode or an article number stays
+  (`;`, `,` or tab, quoted fields - a quote quotes a field only at its start, inside one it is a character such as
+  the inch sign of `3/4"` -, numbers as numbers - not with a leading zero, a postcode or an article number stays
   text, and at most 15 digits before the point, what Excel keeps exactly -, first row bold). The layout of an uploaded original is not kept:
   the model only knows its text.
 - **A connected software's tool returns files** (an MCP embedded resource, e.g. a ZIP archive): stored like a created
@@ -886,8 +1058,11 @@ conversation; the client software has the same as the users.
     every other index of ours (the one of before, `embedding_text_idx`, and the ones named for another language -
     not langchain4j's `embedding_text_fts_gin_index` of the measurement mode) and builds the right one -
     when the table is created, on every start for every tenant and after a change of the language
-    (`DocumentIndexer.ensureTextIndex`: in the background on the indexing executor, under the tenant's lock, which the
-    indexer creating the table takes too; on start after the server's start, so no index build delays it - the
+    (`DocumentIndexer.ensureTextIndex`: in the background on the indexing executor, as a step of the tenant's own
+    queue - first in it, so after the document being embedded and under the tenant's lock, which the indexer creating
+    the table takes too; never beside the queue, where it would wait on that lock and hold one of the executor's two
+    threads from every other tenant for as long as a scan is read;
+    on start after the server's start, so no index build delays it - the
     search runs without the index meanwhile, right and slower; afterwards a look at the catalog; **on start one tenant
     after the other**, the job queueing itself again for the next (`ensureTextIndexes`, 12 November 2026): a job per
     tenant at once filled the executor's queue, and a document uploaded right after a start waited behind all of them
@@ -995,8 +1170,13 @@ gets tools and decides when to use them; more tools (an API, an MCP server, ...)
   times: in one piece for `/api/v1/chat` with history, for a question answered once, and streamed for the chat): the
   caller gives it model, key, options, messages, tools with their `ToolContext` and the rounds (`AgentRun`) and stores
   what it answers - the answer in one piece is the stream collected (`run`, 13 October 2026, see "Reasoning in a
-  loop"). Up to 6 rounds (12 while a sent file is explored) - the model calls tools (several per round), gets their results
-  and goes on; the last round must answer in text: Anthropic, OpenAI and Gemini get the tools listed with tool choice
+  loop"). Up to `app.chat.rounds` rounds (`APP_CHAT_ROUNDS`, 12; the more of it and the rounds of an explored file or a
+  video; at least 2 - below, the only round would be the last, without tools: the app refuses that value,
+  `ChatService`'s constructor) - six until 23 December 2026: the limit is what ends a model that searches on and on (a Qwen model ran in such a
+  loop, October 2026), and six were enough for searching, reading, creating and answering, but not for a question
+  to the connected software, a chain of a step per round with a model that calls one tool at a time (a local model
+  on its own server: 6 of 285 answers were the tool call it still needed, written as text into the last round; the most tool calls a right answer took there were ten). The
+  model calls tools (several per round), gets their results and goes on; the last round must answer in text: Anthropic, OpenAI and Gemini get the tools listed with tool choice
   `NONE` (Claude refuses a history with tool calls without the tools' definitions - "must define tools"), a model on an
   own server gets none (langchain4j's Ollama client refuses a tool choice); a call made anyway is not run
   (`AiModels.request`). Every round is recorded as usage. A tool result can only be text with every provider, so the **files the tools return follow the results as a
@@ -1089,7 +1269,7 @@ providers' own search, SearXNG, Brave, ...) and why they were dropped are in doc
   "Mindestlohn 2026") starts with menus, logos and "enable JavaScript", the fact 80 to 1,500 characters in. Measured
   with Sonnet 5.5 on the extracts: the answers as good as with the first 3,000 characters of each page, the details of
   the e-invoicing stages included; an answer with web search takes 7,500 to 9,800 input tokens against 4,300 to 5,200
-  without. An extract is cut at 3,000 characters (`WebSearchTool.PAGE_LENGTH`) should one be unusually long.
+  without. An extract is cut at 3,000 characters (`TenantWebSearch.PAGE_LENGTH`) should one be unusually long.
 - **Whether a tenant has it** - the admin: the catalog entry of kind `WEB_SEARCH` assigned to the tenant ("Model
   access"; the first one assigned counts), and a Tavily key - the tenant's own or, where allowed, the admin's global
   one (billed).
@@ -1097,7 +1277,8 @@ providers' own search, SearXNG, Brave, ...) and why they were dropped are in doc
   through one of its groups with `web_search` (`user_group.web_search`, under the WAM rule of the groups - a tenant
   admin too only through a group), the client software through its API key (`tenant_api_key.web_search`), the MCP
   server through the MCP key it is asked with (`tenant_mcp_key.web_search`, kept when the key is renewed;
-  `.../mcp-keys`). A scheduled task is not asked here: its text is its switch - `web: true` on a prompt step with
+  `.../mcp-keys`) - such a key's MCP client is also offered the search itself, as the MCP server's tool `web_search`
+  ([mcp.md](mcp.md) "Searching the web"). A scheduled task is not asked here: its text is its switch - `web: true` on a prompt step with
   `assistant: true`, which `PromptStep` sets itself (tasks.md), never otherwise. A model that cannot call tools gets no
   web search. The
   switches show only where the tenant has the catalog entry (`components/shared/tenant-web-search.ts`, as the image
@@ -1131,6 +1312,9 @@ providers' own search, SearXNG, Brave, ...) and why they were dropped are in doc
   answered and so the web was not searched (as decided). In 2 answers Haiku called `web_search` first: the tool's
   refusal made it search the documents, then the web - the enforcement is needed. The sources list every page found,
   not only the cited ones, like the documents' sources.
+- **One search** is `services.tools.TenantWebSearch` - the tenant's entry and key, the query cut, Tavily, the usage,
+  the pages as text: the chat's `WebSearchTool` adds the rules of an answer (who may, the documents first, three at
+  most, the sources), the MCP server's `web_search` none of them (decided 23 December 2026, mcp.md).
 - Tests: `controller/chat/WebSearchSpec` (switches, documents first, no entry or key, global key billed, the answer
   sources' rules, API key and MCP server, the catalog's rule, at most three, cut pages, failures),
   `services/tools/TavilySearchSpec`.
@@ -1172,6 +1356,9 @@ The agent loop sends its whole conversation again every round - instructions, to
   `cache_control`, the breakpoint moving with the conversation by itself, 5 minutes. Every round reads what the round
   before wrote; the model sees exactly the same. Measured on twelve runs of a log check with Claude Haiku 5.5: about
   56 % cheaper with it.
+- **Amazon Bedrock**: a cache point after the question (`BedrockCachePointPlacement.AFTER_LAST_USER_MESSAGE`), only
+  for a model whose catalog entry says it caches ("Amazon Bedrock" above) - a model without Bedrock's prompt caching
+  refuses the whole request otherwise.
 - **OpenAI**: caches by itself; the key goes as `prompt_cache_key`, so the rounds reach the same cache. Its explicit
   cache options in langchain4j are not used.
 - **Gemini, Ollama, OpenAI-compatible servers**: cache by themselves (Gemini implicitly, Ollama its last prompt, vLLM

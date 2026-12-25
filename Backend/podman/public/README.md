@@ -33,8 +33,8 @@ take the release that follows without being set up again.
   instructions and an eye on the usage. The operator (admin) manages the tenants, the model catalog and
   prices.
 - **The company's knowledge in the chat.** Documents - one by one, as a ZIP archive with folders, or pushed by the
-  company's software - are read (PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV; images and scanned
-  pages through an image model), embedded and found by every user in the chat without seeing the list.
+  company's software - are read (PDF, DOCX, ODT, RTF, TXT, Markdown, HTML, PPTX, XLSX, ODS, CSV, DOC, XLS, PPT,
+  mails as EML and MSG - their attachments named, not read; images - TIFF page by page - and scanned pages through an image model), embedded and found by every user in the chat without seeing the list.
 - **A chat that works with files.** Files in the conversation (text, images, scans, audio, video), files created as
   answers (DOCX, XLSX, PDF, CSV, ...), chat templates, and an agent loop with tools - also a web search for current
   facts through Tavily (optional, per user group and key, always after the company's documents).
@@ -46,7 +46,7 @@ take the release that follows without being set up again.
 - **Connected to the company's software.** The client software uses the API at `/api/v1` with the tenant's API key
   (documented at `/swagger` of an installation). The chat can call the tools of the company's software over MCP -
   reading ones directly, changing ones only after the user's decision. Through the tenant's own MCP server Claude
-  Code, claude.ai, Claude Desktop, Cowork or Copilot ask the assistant or search and read the company's documents
+  Code, claude.ai, Claude Desktop, Cowork or Copilot ask the assistant or list, search and read the company's documents
   themselves - with MCP keys the tenant admin creates, each with its own knowledge areas, connected software and web
   search; claude.ai and Cowork take the server as a custom connector with the key as a request header. A connected
   software switched "Directly to MCP clients" ("Direkt an MCP-Clients") reaches them directly: its reading tools and
@@ -198,6 +198,7 @@ The app's environment variables, set through the file `.env` next to `docker-com
 | `APP_MONITORING_MAIL_TO` / `APP_MAIL_*` / `APP_MONITORING_DAILY_REPORT_CRON` | Optional: the daily report by e-mail - see "Daily report" |
 | `APP_A2A_TASK_RETENTION_HOURS` | Optional: how long the company's assistant at `/a2a` keeps a question answered as a task (streamed, or asked with `returnImmediately`) for the key that asked - default `24`, empty keeps them |
 | `APP_A2A_TIMEOUT` / `APP_A2A_MAX_ANSWER_CHARS` | Optional: for a company whose chat answers through its A2A agent - how long the agent's answer may take (default `10m`) and the longest answer kept (default `200000` characters, a longer one is cut) |
+| `APP_CHAT_ROUNDS` | Optional: the rounds the assistant may take for one answer in the chat (default `12`) - in all but the last it may call tools (search, read, the connected software), the last must answer, so at least `2` (a lower value is refused); each round is a call of the model, so the number caps what a single question can cost. With a model on your own server, more rounds need more context length - see "Own model servers" |
 | `APP_CHAT_VIDEO_MAX_SIZE` / `APP_CHAT_VIDEO_ROUNDS` | Optional: the size a video in the chat may have (default `500MB`, at most `512MB`), and the rounds the assistant may take for an answer about one (default `16` - each round costs tokens) - see "Code execution" |
 | `APP_SEARCH_RERANK_CANDIDATES` | Optional: how many of a search's candidates a tenant's reranker reorders, 2 to 40 (default `10`, for a reranker on a CPU) - `20` with a GPU, see "Reranking with a local reranker" |
 | `APP_DOC_SITE_MAX_ZIP_SIZE` | Optional: the largest ZIP a handbook's website may be uploaded as (default `100MB`, at most `512MB`); unpacked it may hold five times as much |
@@ -395,6 +396,11 @@ for one, its key.
   approved for it only later - the playground tells which answer. The log names Bedrock's error code when a call
   fails: `AccessDeniedException` - the model is not enabled or the
   policy does not allow it; `UnrecognizedClientException` - the key is wrong.
+
+  Other models of Bedrock (Qwen, Llama, Mistral, ...) are entered the same way, with their own line in the policy
+  (`arn:aws:bedrock:*::foundation-model/qwen.*`). Switch "Caches the prompt" off for them in the catalog: only some
+  models know Bedrock's prompt caching (Claude and Amazon Nova among them), another model refuses every question with
+  `AccessDeniedException` while it is on.
 - **Gemini 3 behind a gateway** that speaks the OpenAI API (provider "OpenAI-compatible"): switch "Can use tools"
   off in the catalog entry. Gemini 3 sends a thought signature with every tool call and refuses the next round
   unless it comes back, which the OpenAI API has no field for - an answer fails with "failed - please try again" as
@@ -423,7 +429,10 @@ for one, its key.
   }
   ```
   The context length is sent with every request (catalog field "Context length" - "Kontextlänge", default 32768) - the
-  Ollama server needs no `OLLAMA_CONTEXT_LENGTH`, only enough memory for it.
+  Ollama server needs no `OLLAMA_CONTEXT_LENGTH`, only enough memory for it. An answer sends every tool result of its
+  earlier rounds again, so a long chain of calls to connected software (up to `APP_CHAT_ROUNDS` rounds, 12) needs room:
+  Ollama cuts off silently what does not fit - raise the context length where such answers go wrong late, or lower the
+  rounds.
 - **Keep the model loaded between the rounds of an answer**: the chat and scheduled tasks send the whole conversation
   again in every round, and both servers reuse what a prompt shares with the one before - much faster, at no cost.
   Ollama does so while the model stays loaded (`OLLAMA_KEEP_ALIVE`, e.g. `30m`) and the conversation fits its context
@@ -549,7 +558,10 @@ comes):
   the app's port to others; `APP_LISTEN` in `.env` only when the proxy runs on another machine of a trusted network or
   the port is taken.
 - The path unchanged, with the `Host` header and `X-Forwarded-Proto` (nginx: the `proxy_set_header` lines of the next
-  section). A read timeout above 20 seconds (nginx's default of 60 is enough).
+  section). A read timeout of 600 seconds or more
+  (nginx: `proxy_read_timeout 600s`, its default is 60): the chat's stream sends a keep-alive every 20 seconds, but
+  an answer in one piece - the MCP server's `ask_assistant`, `POST /api/v1/chat`, `/a2a` - sends nothing until it is
+  done, and the proxy would answer 504 while the assistant still works.
 - Request bodies up to 512 MB (ZIP archives of documents; nginx: `client_max_body_size 512m`). An upload refused with
   413 is the proxy's limit, not the app's.
 
@@ -750,7 +762,8 @@ that topic released it. With a WAM proxy and its groups header, access is given 
    own internal address** - the app's container name and port, e.g. `http://alpdesk-ai:19100/mcp`, with that host in
    `APP_AI_PLAIN_HTTP_HOSTS` (a loopback or private address is refused otherwise) - not the public address: that runs
    through the WAM proxy, which would ask the MCP call to sign in (the key is the sign-in at `/mcp`). Name each
-   connection after its topic; turn on `search_knowledge` and `read_document` - `ask_assistant` only for a topic with
+   connection after its topic; turn on `search_knowledge` and `read_document` (`list_documents` too, if the people
+   ask which documents a topic holds) - `ask_assistant` only for a topic with
    logic of its own (its own instructions or connected software: two models per question, slower, costing at both).
    The user groups: one per directory group, its WAM group, its level per topic. The answer source "documents first".
    The reranker belongs to the topics, not to the general chat. After a topic changed its key's description,
@@ -847,7 +860,7 @@ nowhere else), under the rules for connected software's addresses.
 `task` and `run`). The agent may trust it as far as it trusts the installation - it comes with the connection's key.
 
 **The way back**: the agent reaches the companies' knowledge over their `/mcp` (`search_knowledge`, `read_document`,
-`ask_assistant`) or `/a2a` with MCP keys kept as its secrets. **The engine never asks the company it answers for** - a
+`list_documents`, `ask_assistant`) or `/a2a` with MCP keys kept as its secrets. **The engine never asks the company it answers for** - a
 loop that ends only at the timeouts (the log warns "Possible loop").
 
 **Examples** of what stands behind the address - the company's choice: (1) a workflow engine of its own, a container

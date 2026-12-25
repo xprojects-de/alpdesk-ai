@@ -20,19 +20,23 @@ export function showsSoftwareChoice(software: SoftwareChoice[]): boolean {
 
 /**
  * What a question sends: the switched-off topics the user still reaches - one deleted or taken from the user's groups
- * since would be refused (400). With the chips not shown (the topics not loaded yet, or only one left) nothing: the
- * conversation's stored choice stays as it is.
+ * since would be refused (400). With no topic (also: not loaded yet) nothing, the conversation's stored choice stays
+ * as it is. With one topic left there is no chip to switch it on again, so it answers: a choice stored while there
+ * were more would otherwise leave it out of this conversation for good.
  */
 export function excludedToSend(excluded: ChoiceId[], software: SoftwareChoice[]): ChoiceId[] | undefined {
-    if (!showsSoftwareChoice(software)) {
+    if (software.length === 0) {
         return undefined;
+    }
+    if (!showsSoftwareChoice(software)) {
+        return [];
     }
     return excluded.filter(id => software.some(choice => choice.id === id));
 }
 
 /**
  * The choice as the request carries it: connections by their ids, the agent's skills by theirs without "skill:" -
- * only the kind the chips show (nothing while they are not shown).
+ * only the kind the chips show (nothing while there is no topic).
  */
 export function choiceToSend(
     excluded: ChoiceId[],

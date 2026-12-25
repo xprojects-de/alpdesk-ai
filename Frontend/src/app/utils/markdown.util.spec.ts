@@ -96,6 +96,20 @@ describe("renderMarkdown", () => {
         expect(html).toContain("Zelle");
     });
 
+    it("takes the classes off raw HTML - one of the app's own could lay a text over the decision on a tool call", () => {
+        const html = render('<div class="cdk-overlay-container hljs-x"><p class="app-panel">Nur lesen</p></div>');
+
+        expect(html).not.toMatch(/cdk-|app-panel/);
+        expect(html).toContain("Nur lesen");
+    });
+
+    it("keeps only the content of a dialog, which the browser would lay over what follows", () => {
+        const html = render("<dialog open>Nur <dialog open>lesen</dialog></dialog>");
+
+        expect(html).not.toContain("<dialog");
+        expect(html).toContain("Nur lesen");
+    });
+
     it("never throws on a model's runaway answer - a table padded with blanks", () => {
         const runaway = "| Abschnitt | Inhalt" + " ".repeat(366_000);
         expect(() => render(runaway)).not.toThrow();

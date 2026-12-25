@@ -38,6 +38,7 @@ export interface AiModelFormValue {
     apiKey: string;
     removeApiKey: boolean;
     contextLength: number | null;
+    cachesPrompt: boolean;
     apiVersion: string;
     maxOutputTokens: number | null;
     tierThreshold: number | null;
@@ -278,6 +279,9 @@ export function buildAiModelRequest(value: AiModelFormValue): AiModelRequest {
     }
     if (takesApiVersion(value) && value.apiVersion.trim() !== "") {
         request.apiVersion = value.apiVersion.trim();
+    }
+    if (chat && value.provider === "BEDROCK") {
+        request.cachesPrompt = value.cachesPrompt;
     }
     if (takesContextLength(value) && value.contextLength !== null && `${value.contextLength}` !== "") {
         request.contextLength = Number(value.contextLength);

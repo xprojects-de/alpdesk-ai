@@ -300,6 +300,13 @@ public class FileStoreService {
         };
     }
 
+    /** Whether the store is a mailbox - its listing shrinks by the messages' age, not only by what was deleted. */
+    public boolean isMailbox(Long tenantId, Long storeId) {
+        return stores.findByIdAndTenantId(storeId, tenantId)
+                .map(store -> store.type() == FileStoreType.IMAP)
+                .orElse(false);
+    }
+
     /** A task's folder (relative, checked by the task's compiler) on the server - below the store's folder as it is now. */
     public String folderOf(Long tenantId, Long storeId, String folder) {
         FileStore store = stores.findByIdAndTenantId(storeId, tenantId)

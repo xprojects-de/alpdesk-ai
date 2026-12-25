@@ -234,7 +234,12 @@ public class AgentAnswers {
             streamed = a2a.send(agent, credential, message(question), events, events::ended, timeout);
         } catch (ServiceException refused) {
             // A card that streams nothing had us wait here for its whole answer - that wait's end is the agent's.
-            throw "mcpServer.timeout".equals(refused.code()) ? tookTooLong(agent) : agentFailed(agent, refused);
+            boolean timedOut = "mcpServer.timeout".equals(refused.code());
+            if (timedOut || "mcpServer.error".equals(refused.code())) {
+                // As in Events.ended: the agent had the question - not out of reach, not the key refused.
+                question.call().taken = true;
+            }
+            throw timedOut ? tookTooLong(agent) : agentFailed(agent, refused);
         }
         try {
             question.call().onStop = () -> events.stop(streamed);
