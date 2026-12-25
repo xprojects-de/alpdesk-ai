@@ -945,7 +945,9 @@ conversation; the client software has the same as the users.
   file on the server - is left out, and openhtmltopdf's own log, which would name it, is off); **XLSX** from CSV
   (`;`, `,` or tab, quoted fields - a quote quotes a field only at its start, inside one it is a character such as
   the inch sign of `3/4"` -, numbers as numbers - not with a leading zero, a postcode or an article number stays
-  text, and at most 15 digits before the point, what Excel keeps exactly -, first row bold). The layout of an uploaded original is not kept:
+  text, and at most 15 digits before the point, what Excel keeps exactly; a number has a decimal point and no
+  thousands separator, which the tool's description tells the model: "1.500" for 1500 would be 1.5 -, first row
+  bold). A DOCX's numbered list goes on with its own first number after a paragraph or code block between its steps. The layout of an uploaded original is not kept:
   the model only knows its text.
 - **A connected software's tool returns files** (an MCP embedded resource, e.g. a ZIP archive): stored like a created
   file and offered below the answer - docs/architecture/mcp.md "Files in tool results".

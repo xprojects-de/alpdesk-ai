@@ -148,7 +148,8 @@ state holds the steps' structured results (`TaskResults`) and references only - 
   expression, going back only to the last `*` - as `.*` a pattern of many `*` backtracked for minutes on every name it
   did not match and held a task thread), reads each from its **read
   position** (`task_read_position`: byte offset and line number per task, store and path), splits into lines (UTF-8,
-  else Latin-1; without `\r`), keeps the lines with an `include` and without an `exclude`, **masks** them (below),
+  else Latin-1; without `\r`; a NUL character replaced by U+FFFD - PostgreSQL stores none, and the run failed at such
+  a line every time, as a run's failure text holding one never ended it), keeps the lines with an `include` and without an `exclude`, **masks** them (below),
   cuts a line at 2000 characters, and stores them as a **run file** (`task_run_file`, `<number>\t<text>` per line). Only complete lines
   count: a last line without its line break may still be written - the position stops before it. A **rotated** file is
   read from its start: one smaller than its position, or one without a line break right before it - a position read

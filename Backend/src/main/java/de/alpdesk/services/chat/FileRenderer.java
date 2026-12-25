@@ -169,7 +169,8 @@ public class FileRenderer {
     }
 
     private static void writeList(XWPFDocument document, Node list, int indent, boolean ordered) {
-        int number = 1;
+        // The list's own first number: a paragraph or code block between two steps ends a list, the next goes on at 2.
+        int number = list instanceof OrderedList numbered ? numbered.getStartNumber() : 1;
         for (Node item : list.getChildren()) {
             if (!(item instanceof ListItem)) {
                 continue;

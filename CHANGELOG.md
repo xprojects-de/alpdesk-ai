@@ -10,6 +10,10 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 
 ### Fixed
 
+- **A Word file the assistant creates numbers its steps correctly**: a numbered list with a paragraph or a code
+  block between its steps counted "1., 1., 1."; it now goes on with 2 and 3.
+- **Numbers in an Excel file the assistant creates**: the assistant is now told to write numbers with a decimal
+  point and without a thousands separator - "1.500" for one thousand five hundred became the number 1.5.
 - **A scheduled task no longer stumbles over a NUL character**: a log line holding one made every run of the task
   fail at that file, and an error text of a connected software holding one left the run "running" without a mail.
   The character is now replaced.

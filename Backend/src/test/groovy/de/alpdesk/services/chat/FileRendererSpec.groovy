@@ -42,6 +42,16 @@ Die **Wartung** beginnt um *7 Uhr* - für alle Geräte.
         document.tables[0].rows*.tableCells*.text == [["Teil", "Preis"], ["Filter", "10 €"]]
     }
 
+    def "a DOCX numbers a list on from where it was interrupted - a paragraph between its steps starts no new count"() {
+        when:
+        def docx = new XWPFDocument(new ByteArrayInputStream(renderer.render(OutputFormat.DOCX,
+                "1. Filter tauschen\n\nDanach abkühlen lassen.\n\n2. Öl prüfen\n3. Fertig").content()))
+
+        then:
+        docx.paragraphs*.text.findAll { !it.isBlank() } ==
+                ["1. Filter tauschen", "Danach abkühlen lassen.", "2. Öl prüfen", "3. Fertig"]
+    }
+
     def "a PDF holds the text with umlauts and the table"() {
         when:
         def pdf = renderer.render(OutputFormat.PDF, MARKDOWN)

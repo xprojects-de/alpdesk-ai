@@ -36,7 +36,8 @@ public class CreateFileTool implements ChatTool {
                     .addStringProperty("file_name", "The file name, e.g. wartungsplan-2027.docx")
                     .addEnumProperty("format", Arrays.stream(OutputFormat.values()).map(Enum::name).toList(),
                             "DOCX and PDF: write the content as Markdown (headings, lists, tables). XLSX: write it as "
-                                    + "CSV separated by semicolons. Otherwise the file's own text.")
+                                    + "CSV separated by semicolons, numbers with a decimal point and without a "
+                                    + "thousands separator (1500.5). Otherwise the file's own text.")
                     .addStringProperty("content", "The complete content of the file")
                     .required("file_name", "format", "content")
                     .build())
