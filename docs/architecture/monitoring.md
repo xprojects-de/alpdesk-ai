@@ -77,8 +77,8 @@ heartbeat.
 ## Application log
 
 - `logging.RecentLogAppender`, appender `RECENT` in `logback.xml` with a `ThresholdFilter` WARN and `maxSize` 1000:
-  every event is kept as a flat `Entry` (time, level, logger, thread, formatted message, stack trace capped at 4000
-  characters) - never the event itself, which holds its arguments and MDC. In memory only: a restart empties it, the
+  every event is kept as a flat `Entry` (time, level, logger, thread, formatted message and stack trace, each capped at
+  4000 characters - a library may log a whole message a foreign server sent) - never the event itself, which holds its arguments and MDC. In memory only: a restart empties it, the
   container log keeps everything.
 - `services.monitoring.ApplicationLogService` finds the appender on the root logger **by its type**: the AOT jar
   replaces `logback.xml` with generated code (`replaceLogbackXml`), which builds the appender with its filter and

@@ -251,6 +251,10 @@ between. Researched that day on the providers' pages: Claude in the EU exists th
   `NoClassDefFoundError` - an error nothing caught, which ended a knowledge source's run at that file every time. For
   the same reason `DocumentTextExtractor` turns a parser's `LinkageError` or `StackOverflowError` into
   `document.unreadable`: what a file's content causes in a parser is the file's fault, never the run's.
+  An Office file whose archive or one of its parts cannot be unpacked is 400 `document.unreadable` too (security
+  review 25 December 2026): the count ended at such a part, while the parser salvages what it can of the file and
+  reads the parts behind it uncounted. Of the describing parts below, one that cannot be unpacked counts as far as it
+  unpacks and the others are still counted.
   Already **telling an Office file's type** opens it, and POI holds the parts describing it in memory whole - the
   list of content types, the relationships, the core properties: 150 KB made for it took a gigabyte. So before the
   detection these are counted: 400 `document.partTooLarge` above 20 MB together (`MAX_DESCRIPTION_BYTES`), 400

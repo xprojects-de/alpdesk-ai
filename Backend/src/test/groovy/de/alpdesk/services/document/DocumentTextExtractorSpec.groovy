@@ -212,6 +212,30 @@ class DocumentTextExtractorSpec extends Specification {
         "docProps/core.xml"            | "word/any.xml"
     }
 
+    def "an Office file with a part that cannot be unpacked is refused - nothing of it is read uncounted"() {
+        given: "a part nobody can unpack - the count ended there, and the parser read on"
+        def file = withBrokenPart(docx("Die Werkstatt ist offen."), "customXml/item.xml")
+
+        when:
+        extractor.text("info.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", file)
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.unreadable"
+    }
+
+    def "a describing part that cannot be unpacked does not end the count of the others"() {
+        given:
+        def blown = blownUp(docx("Offen."), "docProps/core.xml", "docProps/core.xml")
+
+        when:
+        extractor.detect("info.docx", withBrokenPart(blown, "customXml/_rels/item.xml.rels"))
+
+        then:
+        def e = thrown(ServiceException)
+        e.code() == "document.partTooLarge"
+    }
+
     def "an Office file is counted also with a byte in front, which its reader skips"() {
         given:
         def shifted = new ByteArrayOutputStream()
@@ -633,6 +657,24 @@ class DocumentTextExtractorSpec extends Specification {
             zip.closeEntry()
         }
         out.toByteArray()
+    }
+
+    /** The archive with a further part in front whose packed bytes are no deflate stream. */
+    private static byte[] withBrokenPart(byte[] archive, String name) {
+        def out = new ByteArrayOutputStream()
+        def source = new ZipInputStream(new ByteArrayInputStream(archive))
+        new ZipOutputStream(out).withCloseable { zip ->
+            zip.putNextEntry(new ZipEntry(name))
+            zip.write(bytes("a" * 1000))
+            for (def entry = source.nextEntry; entry != null; entry = source.nextEntry) {
+                zip.putNextEntry(new ZipEntry(entry.name))
+                zip.write(source.readAllBytes())
+            }
+        }
+        def file = out.toByteArray()
+        // The first block's type 3 does not exist.
+        file[30 + name.length()] = 0x07
+        file
     }
 
     /** The archive with 21 MB of comment (blanks in a text) at the end of one of its parts, which may get another name. */

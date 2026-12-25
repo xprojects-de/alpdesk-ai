@@ -262,12 +262,15 @@ public class ReadFilesStep {
     /** UTF-8, else Latin-1 - log files of older software are often written in it. Without the line's \r. */
     private static String decode(byte[] bytes, int from, int length) {
         int end = length > 0 && bytes[from + length - 1] == '\r' ? length - 1 : length;
+        String line;
         try {
-            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+            line = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes, from, end)).toString();
         } catch (CharacterCodingException e) {
-            return new String(bytes, from, end, StandardCharsets.ISO_8859_1);
+            line = new String(bytes, from, end, StandardCharsets.ISO_8859_1);
         }
+        // PostgreSQL stores no NUL character: the run would fail at such a line every time.
+        return line.replace('\u0000', '\uFFFD');
     }
 
     /** Plain texts, as written: at least one of include (when given) and none of exclude. */

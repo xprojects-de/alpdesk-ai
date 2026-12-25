@@ -220,7 +220,7 @@ public class DocumentTextExtractor {
         if (MailDocument.TYPES.contains(type)) {
             return mailText(content, type);
         }
-        requireModestParts(content);
+        requireModestParts(content, isZipArchive(type));
         OleCompressedData.requireModest(content);
         ParseContext context = outerFileOnly();
         if (type.equals("application/pdf")) {
@@ -285,9 +285,11 @@ public class DocumentTextExtractor {
      * never sees. So every part is unpacked once and only counted: 400 for one of more than
      * {@link #MAX_PART_BYTES}, for all of them together of more than {@link #MAX_PARTS_BYTES} and for more than
      * {@link #MAX_PARTS} parts - many parts just below the limit of one would keep a thread unpacking for minutes.
-     * Read by the archive's directory, as the parsers read it.
+     * Read by the archive's directory, as the parsers read it. An Office file whose archive or one of its parts cannot
+     * be unpacked is refused (400): the count would end there, while the parser salvages what it can of such a file
+     * and reads the parts behind it, uncounted.
      */
-    private static void requireModestParts(byte[] content) {
+    private static void requireModestParts(byte[] content, boolean zipArchive) {
         try (ZipFile zip = ZipFile.builder().setByteArray(content).get()) {
             List<ZipArchiveEntry> parts = Collections.list(zip.getEntries());
             if (parts.size() > MAX_PARTS) {
@@ -301,8 +303,17 @@ public class DocumentTextExtractor {
                         : unpackedSize(zip, part, MAX_PART_BYTES, MAX_PART_BYTES);
             }
         } catch (IOException e) {
-            // No archive that can be walked: the parser says what the file is.
+            if (zipArchive) {
+                throw ServiceException.badRequest("document.unreadable", "The document could not be read");
+            }
+            // No archive, and none expected: the parser says what the file is.
         }
+    }
+
+    /** The Office types that are a ZIP archive - the old ones are under {@link OleCompressedData}'s guard. */
+    private static boolean isZipArchive(String type) {
+        return type.startsWith("application/vnd.openxmlformats-officedocument.")
+                || type.startsWith("application/vnd.oasis.opendocument.");
     }
 
     /**
@@ -361,7 +372,8 @@ public class DocumentTextExtractor {
         private long bytes;
         private int tags;
 
-        void count(ZipFile zip, ZipArchiveEntry part) throws IOException {
+        /** A part that cannot be unpacked counts as far as it unpacks - the others are still counted after it. */
+        void count(ZipFile zip, ZipArchiveEntry part) {
             requireUsualPacking(part);
             byte[] buffer = new byte[64 * 1024];
             try (InputStream unpacked = zip.getInputStream(part)) {
@@ -379,6 +391,8 @@ public class DocumentTextExtractor {
                         throw tooManyParts(MAX_DESCRIPTION_TAGS);
                     }
                 }
+            } catch (IOException e) {
+                // Counted as far as it went.
             }
         }
     }

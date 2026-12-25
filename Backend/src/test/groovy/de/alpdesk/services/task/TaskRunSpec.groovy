@@ -476,6 +476,36 @@ class TaskRunSpec extends Specification {
         2      || "FAILED" | "task.resultInvalid" | true
     }
 
+    def "a line with a NUL character is read like any other - the database stores none, and the run failed at it every time"() {
+        given:
+        def setup = tasks.tenant()
+        store.write(log("app"), "INFO start\nERROR Timeout\u0000 to interface X\n")
+        def task = tasks.create(setup.token, TaskApi.logCheck(setup.model, recipient()))
+
+        when:
+        def run = tasks.awaitRun(setup.token, task.id, tasks.start(setup.token, task.id))
+
+        then:
+        (run.run as Map).state == "DONE"
+        ((run.steps as List<Map>)[0].result as Map).lines == 1
+    }
+
+    def "a failure whose text holds a NUL character still ends the run - a software's error text may hold one"() {
+        given:
+        def setup = tasks.tenant()
+        store.write(log("app"), "INFO start\n")
+        def task = tasks.create(setup.token, TaskApi.logCheck(setup.model, recipient()))
+        Long runId = tasks.start(setup.token, task.id) as Long
+        tasks.awaitRun(setup.token, task.id, runId)
+        def dataSource = databases.dataSource(tenants.findById(setup.tenant.id as Long).get().databaseName())
+
+        when:
+        runs.finish(dataSource, runId, RunState.FAILED, "task.toolFailed", "The tool answered: bad\u0000text")
+
+        then:
+        (tasks.awaitRun(setup.token, task.id, runId).run as Map).errorMessage == "The tool answered: bad\uFFFDtext"
+    }
+
     def "a store out of reach fails the run - the lines are read again by the next run"() {
         given:
         def setup = tasks.tenant()

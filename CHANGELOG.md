@@ -6,6 +6,23 @@ the client software's API); **minor** - new features, updating needs nothing by 
 improvements. Every release is a tag `v<version>` with its images `ghcr.io/xprojects-de/alpdesk-ai:<version>` and
 `-sandbox:<version>`; updating: see `Backend/podman/public/README.md`.
 
+## [2.1.1] - unreleased
+
+### Fixed
+
+- **A scheduled task no longer stumbles over a NUL character**: a log line holding one made every run of the task
+  fail at that file, and an error text of a connected software holding one left the run "running" without a mail.
+  The character is now replaced.
+
+### Security
+
+- **A crafted Office file can no longer get around the size check**: a DOCX, XLSX, PPTX, ODT or ODS whose archive
+  or one of its parts cannot be unpacked is refused as unreadable. Before, the check ended at such a part and the
+  rest of the file was read uncounted - a few megabytes could take the server's memory. A damaged file some programs
+  still open is refused too: save it again.
+- **The application log keeps at most 4000 characters of a line**: a very long warning - a library logging a whole
+  message of a connected software - no longer stays in memory in full.
+
 ## [2.1.0] - 2026-12-24
 
 ### Added

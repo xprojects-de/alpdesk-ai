@@ -22,13 +22,15 @@ import java.util.List;
  * every request and embedding would roll the buffer over within hours) and {@code maxSize}.
  * <p>
  * Each event is kept as a flat {@link Entry}, not as the event itself: an event holds its arguments (entities,
- * requests) and its MDC, which must not stay alive for days. The stack trace is capped at {@value #MAX_STACK_TRACE_LENGTH}
- * characters. The buffer is bounded and in memory only: a restart empties it, and the container log keeps the
- * whole history.
+ * requests) and its MDC, which must not stay alive for days. The message is capped at {@value #MAX_MESSAGE_LENGTH}
+ * characters (a library may log a whole message a foreign server sent) and the stack trace at
+ * {@value #MAX_STACK_TRACE_LENGTH}. The buffer is bounded and in memory only: a restart empties it, and the container
+ * log keeps the whole history.
  */
 public class RecentLogAppender extends AppenderBase<ILoggingEvent> {
 
     public static final String NAME = "RECENT";
+    static final int MAX_MESSAGE_LENGTH = 4000;
     static final int MAX_STACK_TRACE_LENGTH = 4000;
 
     /** One kept log event. */
@@ -68,7 +70,7 @@ public class RecentLogAppender extends AppenderBase<ILoggingEvent> {
     @Override
     protected void append(ILoggingEvent event) {
         Entry entry = new Entry(Instant.ofEpochMilli(event.getTimeStamp()), event.getLevel().toString(),
-                event.getLoggerName(), event.getThreadName(), event.getFormattedMessage(),
+                event.getLoggerName(), event.getThreadName(), cut(event.getFormattedMessage(), MAX_MESSAGE_LENGTH),
                 stackTrace(event.getThrowableProxy()));
         synchronized (entries) {
             entries.addLast(entry);
@@ -92,7 +94,10 @@ public class RecentLogAppender extends AppenderBase<ILoggingEvent> {
         if (throwable == null) {
             return null;
         }
-        String trace = ThrowableProxyUtil.asString(throwable);
-        return trace.length() <= MAX_STACK_TRACE_LENGTH ? trace : trace.substring(0, MAX_STACK_TRACE_LENGTH) + "…";
+        return cut(ThrowableProxyUtil.asString(throwable), MAX_STACK_TRACE_LENGTH);
+    }
+
+    private static String cut(String text, int length) {
+        return text.length() <= length ? text : text.substring(0, length) + "…";
     }
 }

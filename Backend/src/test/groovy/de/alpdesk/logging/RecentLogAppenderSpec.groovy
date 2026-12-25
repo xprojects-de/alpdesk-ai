@@ -47,6 +47,17 @@ class RecentLogAppenderSpec extends Specification {
         trace.endsWith("…")
     }
 
+    def "a long message is cut - a line of megabytes does not stay in memory a thousand times"() {
+        when:
+        appender.doAppend(event(Level.WARN, "got {}", "x" * 100_000))
+
+        then:
+        def message = appender.entries()[0].message
+        message.length() == RecentLogAppender.MAX_MESSAGE_LENGTH + 1
+        message.startsWith("got xxx")
+        message.endsWith("…")
+    }
+
     def "the oldest entries fall out beyond maxSize"() {
         when:
         (1..5).each { appender.doAppend(event(Level.WARN, "message $it")) }

@@ -97,8 +97,10 @@ public class TaskRunRepository {
 
     public void finish(DataSource dataSource, Long runId, RunState state, @Nullable String errorCode,
                        @Nullable String errorMessage) {
+        // A message can quote a connected software, and PostgreSQL stores no NUL character: the run would never end.
+        String message = errorMessage == null ? null : errorMessage.replace('\u0000', '\uFFFD');
         update(dataSource, "UPDATE task_run SET state = ?, error_code = ?, error_message = ?, ended_at = ? WHERE id = ?",
-                state.name(), errorCode, errorMessage, Timestamp.from(Instant.now()), runId);
+                state.name(), errorCode, message, Timestamp.from(Instant.now()), runId);
     }
 
     /**
