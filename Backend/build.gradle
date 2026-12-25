@@ -67,14 +67,14 @@ dependencies {
     // Not runtimeOnly: every tenant database gets a HikariCP pool of its own (services.tenant.TenantDatabases).
     implementation("io.micronaut.sql:micronaut-jdbc-hikari")
     // Text extraction from uploaded documents (services.document.DocumentTextExtractor).
-    implementation("org.apache.tika:tika-core:4.2.0")
+    implementation("org.apache.tika:tika-core:4.3.0")
     // Without junrar (RAR archives, not among the allowed types): the only library under a license that is not open
     // source (THIRD-PARTY.md). Tika then reads no RAR - nothing else changes.
     // Without jai-imageio: it registers image readers of its own for TIFF and BMP beside Java's, which of the two
     // reads an image changes from start to start, and its readers allocate what a file declares its compressed data
     // to be - 2 GB for a BMP of 60 bytes (services.document.DocumentImages reads images with Java's ImageIO). Nothing
     // of Tika refers to it; the formats it adds (PCX, PNM, WBMP, raw) are not among the allowed types.
-    implementation("org.apache.tika:tika-parsers-standard-package:4.2.0") {
+    implementation("org.apache.tika:tika-parsers-standard-package:4.3.0") {
         exclude(group: "com.github.junrar", module: "junrar")
         exclude(group: "com.github.jai-imageio", module: "jai-imageio-core")
     }
