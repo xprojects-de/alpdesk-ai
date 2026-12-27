@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -89,12 +90,24 @@ public class LocalFileStorage implements FileStorage {
         if (!Files.isDirectory(directory)) {
             return;
         }
+        List<Path> found;
         try (var paths = Files.walk(directory)) {
-            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(path);
-            }
+            found = paths.sorted(Comparator.reverseOrder()).toList();
         } catch (IOException e) {
             throw new UncheckedIOException("Could not delete files under " + prefix, e);
+        }
+        // One path that cannot be deleted must not keep the others: a deleted tenant's files are removed once, nobody
+        // can ask for it again. The first failure is reported - a folder not empty afterwards only follows from it.
+        IOException failure = null;
+        for (Path path : found) {
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException e) {
+                failure = failure == null ? e : failure;
+            }
+        }
+        if (failure != null) {
+            throw new UncheckedIOException("Could not delete files under " + prefix, failure);
         }
     }
 

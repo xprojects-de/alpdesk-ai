@@ -558,10 +558,18 @@ public class ChatService {
                 action.createdAt(), action.decidedAt());
     }
 
-    /** Deletes every conversation of the owner with its files - the user was deleted, the API key revoked. */
+    /**
+     * Deletes every conversation of the owner with its files - the user was deleted, the API key revoked. One that
+     * cannot be removed is logged and does not keep the others: the owner is gone, nobody asks for it again.
+     */
     public void deleteAllOf(Long tenantId, ConversationOwner owner) {
         for (Conversation conversation : findConversations(tenantId, owner)) {
-            deleteConversation(tenantId, owner, conversation.id());
+            try {
+                deleteConversation(tenantId, owner, conversation.id());
+            } catch (RuntimeException e) {
+                LOG.warn("Conversation {} of tenant {} could not be removed with its owner: {}", conversation.id(),
+                        tenantId, e.toString());
+            }
         }
     }
 

@@ -17,6 +17,9 @@ improvements. Every release is a tag `v<version>` with its images `ghcr.io/xproj
 - **A scheduled task no longer stumbles over a NUL character**: a log line holding one made every run of the task
   fail at that file, and an error text of a connected software holding one left the run "running" without a mail.
   The character is now replaced.
+- **Deleting a tenant, a user or an API key removes everything it can**: one file or conversation that could not be
+  removed kept all the others after it - a tenant's remaining files stayed on disk, a user's or key's remaining
+  conversations until the tenant was deleted. Now only what really cannot be removed stays behind, and is logged.
 
 ### Security
 
